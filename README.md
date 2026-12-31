@@ -1,6 +1,6 @@
 # Dimension_4
 
-Stage 1: voxel world, movement, breaking/placing blocks, inventory, key bindings.
+Stages 1-2: voxel world, movement, inventory, key bindings, crafting, furnace, tools, health, hunger, survival/hardcore, difficulty, day/night.
 
 Render settings
 - Build Command: `pip install -r requirements.txt`

@@ -9,10 +9,9 @@ const saved=store.get(OPTS)||{};
 const opts={sens:saved.sens||5,dist:saved.dist||4,keys:{...DEFAULT_KEYS,...saved.keys}};
 
 const atlas=makeAtlas(),R=new Renderer($("game"),atlas);
-const icons=BLOCKS.map(b=>{if(!b)return"";const c=document.createElement("canvas");c.width=c.height=16;
-  c.getContext("2d").drawImage(atlas,(b.side%ATLAS_N)*16,Math.floor(b.side/ATLAS_N)*16,16,16,0,0,16,16);return c.toDataURL();});
-
+const icons=makeIcons(atlas);
 let world,player,inv,selected=0,held=null,state="menu",playing=false,view=0,walkTime=0,rebinding=null;
+let mode="survival",difficulty=2,furnaces={},clock=0,eating=0,exhaustion=0,regen=0,air=10,hurt=0,fallTop=null,grid=[],openFurnace=null;
 let breaking=null,mouse={left:false,right:false},placeTimer=0,lastForward=0,doubleSprint=false,saveTimer=0;
 const down={};
 
@@ -26,18 +25,22 @@ function startWorld(data){
   else{let x=0,z=0;while((world.height(x,z)<=SEA+1||!/Plains|Forest/.test(world.biome(x,z)))&&x<8000)x+=8;
     let y=CH-1;while(y>0&&!solid(world.get(x,y,z)))y--;
     player={x:x+.5,y:y+1.01,z:z+.5,vy:0,yaw:0,pitch:-.2};}
-  playing=true;drawSlots();
+  player.hp??=20;player.food??=20;player.spawn??=[player.x,player.y,player.z];
+  mode=data.mode||"survival";difficulty=data.difficulty??2;furnaces=data.furnaces||{};clock=data.clock||0;
+  grid=Array(9).fill(null);air=10;fallTop=null;breaking=null;
+  playing=true;drawSlots();drawStats();
 }
 function save(){if(!playing)return;
   const all=inv.map(s=>s&&{...s});
-  if(held){const i=all.findIndex(s=>!s);if(i>=0)all[i]={...held};}
-  store.set(SAVE,{seed:world.seed,changes:world.changes,player,inv:all,selected});}
+  for(const s of[held,...grid])if(s){const i=all.findIndex(v=>!v);if(i>=0)all[i]={...s};}
+  if(player.hp<=0&&mode==="hardcore")return;
+  store.set(SAVE,{seed:world.seed,changes:world.changes,player,inv:all,selected,mode,difficulty,furnaces,clock});}
 
 /* ---------- screens ---------- */
 let settingsFrom="menu";
 function show(s){
   state=s;
-  for(const id of["menu","pause","settings","inventory"])$(id).hidden=id!==s;
+  for(const id of["menu","pause","settings","inventory","dead"])$(id).hidden=id!==s;
   $("hud").hidden=!playing||s==="menu"||s==="settings";
   $("cursor").hidden=s!=="inventory"||!held;
   if(s!=="play"){mouse.left=mouse.right=false;for(const k in down)delete down[k];doubleSprint=false;
@@ -46,7 +49,7 @@ function show(s){
 }
 function play(){show("play");try{const p=$("game").requestPointerLock();if(p)p.catch(()=>{});}catch{}}
 $("new").onclick=()=>{if(store.get(SAVE)&&!confirm("This will replace your saved world. Continue?"))return;
-  startWorld({seed:hashSeed($("seed").value.trim())});save();play();};
+  startWorld({seed:hashSeed($("seed").value.trim()),mode:$("mode").value,difficulty:+$("difficulty").value});save();play();};
 $("continue").onclick=()=>{const d=store.get(SAVE);if(d){startWorld(d);play();}};
 $("resume").onclick=play;
 $("quit").onclick=()=>{save();playing=false;show("menu");};
@@ -63,44 +66,157 @@ function drawKeys(){
     b.onclick=()=>{rebinding=a;drawKeys();};box.append(l,b);}
 }
 
-/* ---------- inventory ---------- */
-function give(id){
-  for(const s of inv)if(s&&s.id===id&&s.n<64){s.n++;drawSlots();return true;}
-  const i=inv.findIndex(s=>!s);if(i<0)return false;inv[i]={id,n:1};drawSlots();return true;
+/* ---------- inventory, crafting, furnace ---------- */
+function give(id,n=1,d){
+  while(n>0){
+    let s=inv.find(s=>s&&s.id===id&&s.n<maxStack(id));
+    if(!s){const i=inv.findIndex(v=>!v);if(i<0)break;s=inv[i]={id,n:0};if(d!==undefined)s.d=d;}
+    s.n++;n--;
+  }
+  drawSlots();return n===0;
 }
-function fill(el,s){el.textContent="";if(!s)return;const img=document.createElement("img");img.src=icons[s.id];el.append(img);
-  if(s.n>1){const n=document.createElement("span");n.textContent=s.n;el.append(n);}el.title=BLOCKS[s.id].name;}
+function fill(el,s){el.textContent="";el.title="";if(!s)return;const img=document.createElement("img");img.src=icons[s.id];el.append(img);
+  if(s.n>1){const n=document.createElement("span");n.textContent=s.n;el.append(n);}
+  if(s.d!==undefined&&s.d<ITEMS[s.id].dur){const w=document.createElement("i");w.className="wear";w.style.width=(s.d/ITEMS[s.id].dur*40)+"px";el.append(w);}
+  el.title=itemName(s.id);}
 const slotEls=[];
-function makeSlot(parent,i,clickable){
-  const el=document.createElement("div");el.className="slot";el.dataset.i=i;parent.append(el);
-  if(clickable)el.onmousedown=e=>{e.preventDefault();clickSlot(i,e.button===2);};
-  slotEls.push(el);
+// A slot reads and writes through get/set so inventory, grid and furnace share the click logic.
+function makeSlot(parent,get,set,kind){
+  const el=document.createElement("div");el.className="slot";parent.append(el);
+  if(kind!=="view")el.onmousedown=e=>{e.preventDefault();kind==="out"?takeCraft():clickSlot(get,set,e.button===2,kind==="take");};
+  slotEls.push({el,get});return el;
 }
-for(let i=0;i<9;i++)makeSlot($("hotbar"),i,false);
-for(let i=9;i<36;i++)makeSlot($("invmain"),i,true);
-for(let i=0;i<9;i++)makeSlot($("invbar"),i,true);
+const invSlot=(parent,i,kind)=>makeSlot(parent,()=>inv[i],v=>inv[i]=v,kind);
+const hotEls=[];
+for(let i=0;i<9;i++)hotEls.push(invSlot($("hotbar"),i,"view"));
+for(let i=9;i<36;i++)invSlot($("invmain"),i);
+for(let i=0;i<9;i++)invSlot($("invbar"),i);
+const gridEls=[];
+for(let i=0;i<9;i++)gridEls.push(makeSlot($("craftgrid"),()=>grid[i],v=>grid[i]=v));
+const gridSize=()=>$("craftgrid").className.includes("three")?3:2;
+const gridIds=()=>gridSize()===3?grid.map(s=>s?s.id:0):[0,1,3,4].map(i=>grid[i]?grid[i].id:0);
+const craftResult=()=>{const r=findRecipe(gridIds(),gridSize());return r&&{id:r.out,n:r.n,...(ITEMS[r.out]?.dur?{d:ITEMS[r.out].dur}:{})};};
+makeSlot($("craftout"),()=>grid.length?craftResult():null,null,"out");
+const F=()=>openFurnace&&furnaces[openFurnace];
+for(const[id,key,kind]of[["fin","in"],["ffuel","fuel"],["fout","out","take"]])
+  makeSlot($(id),()=>F()?.[key],v=>{if(F())F()[key]=v;},kind);
 function drawSlots(){
-  for(const el of slotEls){const i=+el.dataset.i;fill(el,inv[i]);if(!inv[i])el.title="";
-    if(el.parentNode.id==="hotbar")el.classList.toggle("sel",i===selected);}
+  if(!inv)return;
+  for(const{el,get}of slotEls)fill(el,get());
+  hotEls.forEach((el,i)=>el.classList.toggle("sel",i===selected));
   fill($("cursor"),held);$("cursor").hidden=state!=="inventory"||!held;
-  $("itemname").textContent=inv[selected]?BLOCKS[inv[selected].id].name:"";
+  $("itemname").textContent=inv[selected]?itemName(inv[selected].id):"";
+  if(state==="inventory"){drawFurnace();if(!$("book").hidden)drawBook();}
 }
-function clickSlot(i,right){
-  const s=inv[i];
-  if(!held){if(!s)return;
-    if(right){const half=Math.ceil(s.n/2);held={id:s.id,n:half};s.n-=half;if(!s.n)inv[i]=null;}
-    else{held=s;inv[i]=null;}}
-  else if(!s){if(right){inv[i]={id:held.id,n:1};if(!--held.n)held=null;}else{inv[i]=held;held=null;}}
-  else if(s.id===held.id){const k=Math.min(right?1:held.n,64-s.n);s.n+=k;held.n-=k;if(!held.n)held=null;}
-  else{inv[i]=held;held=s;}
+function clickSlot(get,set,right,takeOnly){
+  const s=get();
+  if(takeOnly){ // furnace output
+    if(s&&(!held||(held.id===s.id&&held.n+s.n<=maxStack(s.id)))){held=held?{...held,n:held.n+s.n}:s;set(null);}
+  }else if(!held){if(!s)return;
+    if(right&&s.n>1){const half=Math.ceil(s.n/2);held={...s,n:half};s.n-=half;}
+    else{held=s;set(null);}}
+  else if(!s){if(right){set({...held,n:1});if(!--held.n)held=null;}else{set(held);held=null;}}
+  else if(s.id===held.id&&maxStack(s.id)>1){const k=Math.min(right?1:held.n,maxStack(s.id)-s.n);s.n+=k;held.n-=k;if(!held.n)held=null;}
+  else{set(held);held=s;}
   drawSlots();
 }
+function takeCraft(){
+  const r=craftResult();if(!r)return;
+  if(held&&(held.id!==r.id||held.n+r.n>maxStack(r.id)))return;
+  held=held?{...held,n:held.n+r.n}:r;
+  grid.forEach((s,i)=>{if(s&&!--s.n)grid[i]=null;});
+  drawSlots();
+}
+function count(id){return inv.concat(grid).reduce((a,s)=>a+(s&&s.id===id?s.n:0),0);}
+function emptyGrid(){grid.forEach((s,i)=>{if(s){give(s.id,s.n,s.d);grid[i]=null;}});}
+function canMake(r){const need={};for(const id of r.cells)if(id)need[id]=(need[id]||0)+1;
+  return Object.entries(need).every(([id,n])=>count(+id)>=n);}
+function drawBook(){
+  const box=$("book");box.textContent="";
+  const list=RECIPES.filter(r=>r.w<=gridSize()&&r.h<=gridSize()).sort((a,b)=>canMake(b)-canMake(a));
+  for(const r of list){const el=document.createElement("div");el.className="slot"+(canMake(r)?"":" no");box.append(el);fill(el,{id:r.out,n:r.n});
+    const need={};for(const id of r.cells)if(id)need[id]=(need[id]||0)+1;
+    el.title=itemName(r.out)+"\nNeeds: "+Object.entries(need).map(([id,n])=>n+" "+itemName(+id)).join(", ");
+    el.onmousedown=e=>{e.preventDefault();autoFill(r);};}
+}
+function autoFill(r){
+  emptyGrid();if(!canMake(r))return drawSlots();
+  r.cells.forEach((id,i)=>{if(!id)return;const x=i%r.w,y=i/r.w|0,at=y*3+x;
+    const j=inv.findIndex(s=>s&&s.id===id);grid[at]={id,n:1};if(!--inv[j].n)inv[j]=null;});
+  drawSlots();
+}
+function openScreen(kind,key){
+  openFurnace=kind==="furnace"?key:null;
+  if(openFurnace)furnaces[key]??={in:null,fuel:null,out:null,burn:0,cook:0};
+  $("invtitle").textContent=kind==="table"?"Crafting Table":kind==="furnace"?"Furnace":"Inventory";
+  $("craftgrid").className="grid "+(kind==="table"?"three":"two");
+  gridEls.forEach((el,i)=>el.hidden=kind!=="table"&&![0,1,3,4].includes(i));
+  $("craftarea").hidden=kind==="furnace";$("furnacearea").hidden=kind!=="furnace";$("book").hidden=true;
+  show("inventory");drawSlots();
+}
+$("bookbtn").onclick=()=>{$("book").hidden=!$("book").hidden;drawSlots();};
 function closeInventory(){
-  if(held){ // return the carried stack without losing anything
-    for(const s of inv)if(s&&held&&s.id===held.id){const k=Math.min(held.n,64-s.n);s.n+=k;held.n-=k;if(!held.n)held=null;}
-    if(held){const i=inv.findIndex(s=>!s);if(i>=0){inv[i]=held;held=null;}}
+  emptyGrid();
+  if(held&&give(held.id,held.n,held.d))held=null;
+  openFurnace=null;drawSlots();play();
+}
+function drawFurnace(){
+  const f=F();if(!f)return;
+  $("fflame").textContent=f.burn>0?"FIRE":"fuel \u2193";
+  $("farrow").textContent=f.cook>0?Math.round(f.cook/SMELT_TIME*100)+"%":"\u279e";
+}
+function tickFurnaces(dt){
+  let changed=false;
+  for(const f of Object.values(furnaces)){
+    const out=f.in&&SMELT[f.in.id];
+    const can=out&&(!f.out||(f.out.id===out&&f.out.n<64));
+    if(f.burn>0)f.burn-=dt;
+    if(can&&f.burn<=0&&f.fuel&&FUEL[f.fuel.id]){f.burn=FUEL[f.fuel.id]*SMELT_TIME;if(!--f.fuel.n)f.fuel=null;changed=true;}
+    if(can&&f.burn>0){f.cook+=dt;if(f.cook>=SMELT_TIME){f.cook=0;f.out=f.out||{id:out,n:0};f.out.n++;if(!--f.in.n)f.in=null;changed=true;}}
+    else f.cook=0;
   }
-  drawSlots();play();
+  if(state==="inventory"&&openFurnace){if(changed)drawSlots();else drawFurnace();}
+}
+
+/* ---------- health and hunger ---------- */
+function drawStats(){
+  for(const[id,value,full,half,empty]of[["health",player.hp,"heart","heartHalf","heartEmpty"],["food",player.food,"meat","meatHalf","meatEmpty"]]){
+    const box=$(id);box.textContent="";
+    for(let i=0;i<10;i++){const img=document.createElement("img");img.src=HUD[value>=i*2+2?full:value>=i*2+1?half:empty];box.append(img);}
+  }
+}
+function damage(n){
+  if(player.hp<=0||n<=0)return;player.hp=Math.max(0,player.hp-n);hurt=.3;drawStats();
+  if(player.hp<=0)die();
+}
+function die(){
+  if(state==="inventory"){held=null;openFurnace=null;}
+  inv.fill(null);grid.fill(null);held=null;drawSlots();
+  const hard=mode==="hardcore";
+  $("deadtitle").textContent=hard?"Game Over":"You Died!";
+  $("deadtext").textContent=hard?"Hardcore: this world is gone.":"Your items were lost.";
+  $("respawn").hidden=hard;
+  if(hard){try{localStorage.removeItem(SAVE);}catch{}}else save();
+  show("dead");
+}
+$("respawn").onclick=()=>{const p=player;[p.x,p.y,p.z]=p.spawn;p.hp=20;p.food=20;p.vy=0;air=10;fallTop=null;exhaustion=0;
+  while(collides(p.x,p.y,p.z)&&p.y<CH)p.y++;drawStats();save();play();};
+$("deadquit").onclick=()=>{if(mode!=="hardcore"){$("respawn").onclick();}playing=false;show("menu");};
+function survive(dt,sprinting){
+  const p=player,before=p.hp+":"+p.food;
+  if(difficulty===0){exhaustion=0;if((regen+=dt)>1){regen=0;p.hp=Math.min(20,p.hp+1);p.food=Math.min(20,p.food+1);}}
+  else{
+    exhaustion+=dt*(sprinting?.25:.012);
+    if(exhaustion>=1){exhaustion-=1;p.food=Math.max(0,p.food-1);}
+    if((regen+=dt)>4){regen=0;
+      if(p.food>=18&&p.hp<20){p.hp++;exhaustion+=.6;}
+      else if(p.food===0&&p.hp>[0,10,1,0][difficulty])damage(1);}
+  }
+  const head=world.get(Math.floor(p.x),Math.floor(p.y+1.6),Math.floor(p.z));
+  if(head===WATER){air-=dt;if(air<=0){air=1;damage(2);}}else air=10;
+  $("air").textContent=air<10?"Air "+Math.ceil(air):"";
+  if((hurt-=dt)<=-.5&&touches(CACTUS)){hurt=0;damage(1);}
+  if(p.hp+":"+p.food!==before)drawStats();
 }
 
 /* ---------- input ---------- */
@@ -111,7 +227,7 @@ addEventListener("keydown",e=>{
   if(state!=="play")return;
   e.preventDefault();
   if(e.code==="Escape"){show("pause");save();return;}
-  if(e.code===K.inventory&&!e.repeat){show("inventory");drawSlots();return;}
+  if(e.code===K.inventory&&!e.repeat){openScreen("inventory");return;}
   if(e.code===K.view&&!e.repeat)view=(view+1)%3;
   if(e.code===K.forward&&!e.repeat){const n=performance.now();if(n-lastForward<300)doubleSprint=true;lastForward=n;}
   const d=/^Digit([1-9])$/.exec(e.code);if(d){selected=d[1]-1;drawSlots();}
@@ -127,7 +243,7 @@ addEventListener("mousemove",e=>{
 $("game").addEventListener("mousedown",e=>{
   if(state!=="play")return;
   if(!document.pointerLockElement){play();return;}
-  if(e.button===0)mouse.left=true;if(e.button===2){mouse.right=true;placeTimer=0;}
+  if(e.button===0)mouse.left=true;if(e.button===2){mouse.right=true;placeTimer=0;use();}
 });
 addEventListener("mouseup",e=>{if(e.button===0)mouse.left=false;if(e.button===2)mouse.right=false;});
 addEventListener("wheel",e=>{if(state==="play"){selected=(selected+(e.deltaY>0?1:8))%9;drawSlots();}});
@@ -142,11 +258,15 @@ function collides(x,y,z,h=1.8){
   for(let bz=Math.floor(z-HW);bz<=Math.floor(z+HW);bz++)if(solid(world.get(bx,by,bz)))return true;
   return false;
 }
+function touches(id){const p=player,r=HW+.05;
+  for(let x=Math.floor(p.x-r);x<=Math.floor(p.x+r);x++)for(let y=Math.floor(p.y-.05);y<=Math.floor(p.y+1.8);y++)
+  for(let z=Math.floor(p.z-r);z<=Math.floor(p.z+r);z++)if(world.get(x,y,z)===id)return true;
+  return false;}
 const onGround=()=>collides(player.x,player.y-.05,player.z);
 function update(dt){
   const K=opts.keys,p=player,sneak=!!down[K.sneak];
   const f=(down[K.forward]?1:0)-(down[K.back]?1:0),s=(down[K.right]?1:0)-(down[K.left]?1:0);
-  const sprint=!sneak&&f>0&&(down[K.sprint]||doubleSprint);
+  const sprint=!sneak&&f>0&&(down[K.sprint]||doubleSprint)&&(p.food>6||difficulty===0);
   const inWater=world.get(Math.floor(p.x),Math.floor(p.y+.4),Math.floor(p.z))===WATER;
   let speed=sneak?1.4:sprint?5.8:4.3;if(inWater)speed*=.6;
   const len=Math.hypot(f,s)||1,sin=Math.sin(p.yaw),cos=Math.cos(p.yaw);
@@ -157,13 +277,18 @@ function update(dt){
   if(dx&&!collides(p.x+dx,p.y,p.z)&&safe(p.x+dx,p.z))p.x+=dx;
   if(dz&&!collides(p.x,p.y,p.z+dz)&&safe(p.x,p.z+dz))p.z+=dz;
   if(inWater){p.vy=Math.max(p.vy-10*dt,-3);if(down[K.jump])p.vy=4;}
-  else{if(down[K.jump]&&grounded&&p.vy<=0)p.vy=8.4;p.vy=Math.max(p.vy-28*dt,-50);}
+  else{if(down[K.jump]&&grounded&&p.vy<=0){p.vy=8.4;exhaustion+=sprint?.2:.05;}p.vy=Math.max(p.vy-28*dt,-50);}
   const ny=p.y+p.vy*dt;
   if(!collides(p.x,ny,p.z))p.y=ny;
   else{if(p.vy<0)p.y=Math.floor(ny)+1+.001;p.vy=0;if(collides(p.x,p.y,p.z))p.y+=.05;}
   if(p.y<-20){p.y=CH;p.vy=0;}
+  // fall damage: measured from the highest point reached while airborne
+  if(inWater)fallTop=null;
+  else if(onGround()){if(fallTop!==null)damage(Math.floor(fallTop-p.y-3));fallTop=null;}
+  else fallTop=Math.max(fallTop??p.y,p.y);
+  if(p.hp>0)survive(dt,sprint&&(f||s));
   if(f||s)walkTime+=dt*speed*1.6;
-  interact(dt);
+  if(p.hp>0&&state==="play")interact(dt);
 }
 function eyePos(){return[player.x,player.y+(down[opts.keys.sneak]?1.35:1.62),player.z];}
 function lookDir(){const cp=Math.cos(player.pitch);return[-Math.sin(player.yaw)*cp,Math.sin(player.pitch),-Math.cos(player.yaw)*cp];}
@@ -176,18 +301,40 @@ function raycast(max=5){
   }
   return null;
 }
+function wear(){const s=inv[selected];if(s&&s.d!==undefined&&--s.d<=0)inv[selected]=null;if(s&&s.d!==undefined)drawSlots();}
+function use(){ // open a block the player is looking at
+  const hit=raycast();if(!hit||down[opts.keys.sneak])return;
+  if(hit.id===TABLE){mouse.right=false;openScreen("table");}
+  else if(hit.id===FURNACE){mouse.right=false;openScreen("furnace",hit.pos.join());}
+}
+function breakBlock(hit){
+  const tool=ITEMS[inv[selected]?.id],id=hit.id;
+  world.set(...hit.pos,AIR);exhaustion+=.025;
+  if(id===FURNACE){const k=hit.pos.join(),f=furnaces[k];if(f){for(const s of[f.in,f.fuel,f.out])if(s)give(s.id,s.n,s.d);delete furnaces[k];}}
+  const need=NEEDS[id]||0;
+  if(!need||(tool?.kind==="pickaxe"&&tool.tier>=need)){
+    if(id===LEAVES){if(Math.random()<.07)give(APPLE);}
+    else give(DROPS[id]??BLOCKS[id].drop);
+  }
+  if(tool?.dur&&BLOCKS[id].time>.3)wear();
+}
 function interact(dt){
   const hit=raycast();let frac=0;
   if(mouse.left&&hit&&BLOCKS[hit.id].time<Infinity){
-    const key=hit.pos.join();if(!breaking||breaking.key!==key)breaking={key,t:0};
-    breaking.t+=dt;frac=breaking.t/BLOCKS[hit.id].time;
-    if(frac>=1){world.set(...hit.pos,AIR);give(BLOCKS[hit.id].drop);breaking=null;frac=0;}
+    const key=hit.pos.join()+":"+inv[selected]?.id;if(!breaking||breaking.key!==key)breaking={key,t:0};
+    breaking.t+=dt;frac=breaking.t/breakTime(hit.id,inv[selected]?.id);
+    if(frac>=1){breakBlock(hit);breaking=null;frac=0;}
   }else breaking=null;
   $("progress").style.display=frac?"block":"none";$("progress").firstChild.style.width=frac*100+"%";
   placeTimer-=dt;
-  if(mouse.right&&placeTimer<=0&&hit&&hit.prev){
-    placeTimer=.25;const s=inv[selected],[x,y,z]=hit.prev;
-    if(s&&y>=0&&y<CH&&!solid(world.get(x,y,z))){
+  const s=inv[selected],item=s&&ITEMS[s.id];
+  if(mouse.right&&item?.food&&(player.food<20||item.always)){
+    if((eating+=dt)>1.2){eating=0;player.food=Math.min(20,player.food+item.food);if(item.heal)player.hp=Math.min(20,player.hp+item.heal);
+      if(!--s.n)inv[selected]=null;drawSlots();drawStats();}
+  }else eating=0;
+  if(mouse.right&&placeTimer<=0&&hit&&hit.prev&&s&&BLOCKS[s.id]){
+    placeTimer=.25;const[x,y,z]=hit.prev;
+    if(y>=0&&y<CH&&!solid(world.get(x,y,z))){
       const p=player,inside=x+1>p.x-HW&&x<p.x+HW&&z+1>p.z-HW&&z<p.z+HW&&y+1>p.y&&y<p.y+1.8;
       if(!inside){world.set(x,y,z,s.id);if(!--s.n)inv[selected]=null;drawSlots();}
     }
@@ -234,6 +381,9 @@ function render(){
     while(t<4&&!solid(world.get(...eye.map((v,i)=>Math.floor(v+back[i]*(t+.3))))))t+=.1;
     eye=eye.map((v,i)=>v+back[i]*t);
   }
+  // 10 minute day
+  const sun=playing?Math.max(0,Math.min(1,.5+Math.cos(clock/600*Math.PI*2-.6)*1.3)):1;
+  R.sky=[.55,.74,.98].map((v,i)=>[.03,.04,.1][i]+(v-[.03,.04,.1][i])*sun);R.light=.35+.65*sun;
   R.begin(eye,yaw,pitch,D*CS);
   for(const c of visible)R.draw(c.mesh.solid);
   if(view){const v=[];character(v);R.gl.disable(R.gl.CULL_FACE);R.drawDynamic(v);R.gl.enable(R.gl.CULL_FACE);}
@@ -246,7 +396,7 @@ let last=performance.now();
 function loop(now){
   const dt=Math.min(.05,(now-last)/1000);last=now;
   if(playing){
-    if(state==="play"){update(dt);if((saveTimer+=dt)>5){saveTimer=0;save();}}
+    if(state==="play"||state==="inventory"){clock+=dt;update(dt);tickFurnaces(dt);if((saveTimer+=dt)>5){saveTimer=0;save();}}
     render();
   }
   requestAnimationFrame(loop);

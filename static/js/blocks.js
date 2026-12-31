@@ -3,7 +3,8 @@
 function rng(seed){let a=seed>>>0;return()=>{a=(a+0x6D2B79F5)>>>0;let t=Math.imul(a^(a>>>15),1|a);t=(t+Math.imul(t^(t>>>7),61|t))^t;return((t^(t>>>14))>>>0)/4294967296;};}
 
 const TILE_NAMES=["grass_top","grass_side","dirt","stone","sand","log_side","log_top","leaves","planks","water",
-"coal","copper","iron","gold","emerald","amethyst","redstone","cobble","snow","snow_side","cactus","bedrock","glass"];
+"coal","copper","iron","gold","emerald","amethyst","redstone","cobble","snow","snow_side","cactus","bedrock","glass",
+"table_top","table_side","furnace_top","furnace_side"];
 const ATLAS_N=8;
 
 function makeAtlas(){
@@ -39,6 +40,10 @@ function makeAtlas(){
       case"snow":noise([238,242,248],14);break;
       case"snow_side":noise([134,96,62],35);for(let x=0;x<16;x++){const h=4+(r()*3|0);for(let y=0;y<h;y++)px(x,y,[236,240,248]);}break;
       case"cactus":noise([50,132,58],20);for(let y=0;y<16;y++){[2,7,12].forEach(x=>px(x,y,[34,96,42]));}for(let k=0;k<10;k++)px(r()*16|0,r()*16|0,[220,230,180]);break;
+      case"table_top":noise([176,138,84],18);for(let k=0;k<16;k++){[0,5,10,15].forEach(v=>{px(k,v,[90,62,36]);px(v,k,[90,62,36]);});}break;
+      case"table_side":noise([150,112,68],18);for(let k=0;k<16;k++){px(k,0,[90,62,36]);px(k,3,[90,62,36]);px(0,k,[90,62,36]);px(15,k,[90,62,36]);}for(let y=6;y<13;y++){px(4,y,[190,190,195]);px(11,y,[70,48,28]);}px(3,6,[190,190,195]);px(5,6,[190,190,195]);break;
+      case"furnace_top":noise([110,110,114],18);break;
+      case"furnace_side":noise([115,115,118],22);for(let k=0;k<16;k++){px(k,0,[70,70,74]);px(k,15,[70,70,74]);}for(let y=8;y<14;y++)for(let x=4;x<12;x++)px(x,y,y>11&&x%2?[240,140,40]:[30,28,28]);break;
       case"bedrock":noise([60,60,62],90);break;
       case"glass":g.clearRect(ox,oy,16,16);for(let k=0;k<16;k++){px(k,0,[220,240,250]);px(k,15,[220,240,250]);px(0,k,[220,240,250]);px(15,k,[220,240,250]);}for(let k=3;k<7;k++)px(k,9-k,[255,255,255]);break;
     }
@@ -47,7 +52,7 @@ function makeAtlas(){
 }
 
 // id: name, tiles [top, side, bottom], seconds to break, drop (id)
-const AIR=0,GRASS=1,DIRT=2,STONE=3,SAND=4,LOG=5,LEAVES=6,PLANKS=7,WATER=8,COAL=9,COPPER=10,IRON=11,GOLD=12,EMERALD=13,AMETHYST=14,REDSTONE=15,COBBLE=16,SNOW=17,CACTUS=18,BEDROCK=19,GLASS=20;
+const AIR=0,GRASS=1,DIRT=2,STONE=3,SAND=4,LOG=5,LEAVES=6,PLANKS=7,WATER=8,COAL=9,COPPER=10,IRON=11,GOLD=12,EMERALD=13,AMETHYST=14,REDSTONE=15,COBBLE=16,SNOW=17,CACTUS=18,BEDROCK=19,GLASS=20,TABLE=21,FURNACE=22;
 const T=n=>TILE_NAMES.indexOf(n);
 const BLOCKS=[null];
 function def(id,name,tiles,time,drop=id){const t=tiles.map(T);BLOCKS[id]={id,name,top:t[0],side:t[1]??t[0],bottom:t[2]??t[0],time,drop};}
@@ -71,5 +76,7 @@ def(SNOW,"Snowy Grass",["snow","snow_side","dirt"],.7,DIRT);
 def(CACTUS,"Cactus",["cactus"],.5);
 def(BEDROCK,"Bedrock",["bedrock"],Infinity);
 def(GLASS,"Glass",["glass"],.4);
+def(TABLE,"Crafting Table",["table_top","table_side","planks"],1.5);
+def(FURNACE,"Furnace",["furnace_top","furnace_side","furnace_top"],2.5);
 const opaque=id=>id!==AIR&&id!==WATER&&id!==GLASS&&id!==LEAVES;
 const solid=id=>id!==AIR&&id!==WATER;

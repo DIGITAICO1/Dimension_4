@@ -14,6 +14,8 @@
   <div id="progress"><i></i></div>
   <div id="info"></div>
   <div id="itemname"></div>
+  <div id="stats"><div id="health"></div><div id="food"></div></div>
+  <div id="air"></div>
   <div id="hotbar"></div>
 </div>
 
@@ -21,9 +23,11 @@
   <h1>DIMENSION 4</h1>
   <button id="continue">Continue</button>
   <input id="seed" placeholder="World seed (optional)" maxlength="32">
+  <label>Mode <select id="mode"><option value="survival">Survival</option><option value="hardcore">Hardcore</option></select></label>
+  <label>Difficulty <select id="difficulty"><option value="0">Peaceful</option><option value="1">Easy</option><option value="2" selected>Normal</option><option value="3">Hard</option></select></label>
   <button id="new">New World</button>
   <button class="opensettings">Settings</button>
-  <p>Stage 1 &middot; Overworld preview</p>
+  <p>Stage 2 &middot; Craft and survive</p>
 </div>
 
 <div id="pause" class="screen" hidden>
@@ -44,15 +48,30 @@
 
 <div id="inventory" class="screen" hidden>
   <div class="panel">
-    <h3>Inventory</h3>
+    <h3 id="invtitle">Inventory</h3>
+    <div id="craftarea">
+      <div id="craftgrid" class="grid"></div><b>&#10142;</b><div id="craftout"></div>
+      <button id="bookbtn" class="small">Recipe Book</button>
+    </div>
+    <div id="furnacearea" hidden>
+      <div id="fin"></div><div id="fflame"></div><div id="ffuel"></div><b id="farrow">&#10142;</b><div id="fout"></div>
+    </div>
+    <div id="book" hidden></div>
     <div id="invmain" class="grid"></div>
     <div id="invbar" class="grid"></div>
-    <p>Left click: move stack &middot; Right click: split / place one</p>
+    <p>Left click: move stack &middot; Right click: split / place one &middot; E: close</p>
   </div>
+</div>
+<div id="dead" class="screen" hidden>
+  <h2 id="deadtitle">You Died!</h2>
+  <p id="deadtext"></p>
+  <button id="respawn">Respawn</button>
+  <button id="deadquit">Main Menu</button>
 </div>
 <div id="cursor" class="slot" hidden></div>
 
 <script src="/static/js/blocks.js"></script>
+<script src="/static/js/items.js"></script>
 <script src="/static/js/world.js"></script>
 <script src="/static/js/render.js"></script>
 <script src="/static/js/game.js"></script>

@@ -25,12 +25,12 @@ class Renderer{
     const p=this.prog=gl.createProgram();
     gl.attachShader(p,sh(gl.VERTEX_SHADER,`attribute vec3 p;attribute vec2 t;attribute vec3 c;uniform mat4 m;uniform vec3 eye;
       varying vec2 vt;varying vec3 vc;varying float d;void main(){gl_Position=m*vec4(p,1.0);vt=t;vc=c;d=length(p.xz-eye.xz);}`));
-    gl.attachShader(p,sh(gl.FRAGMENT_SHADER,`precision mediump float;uniform sampler2D s;uniform vec3 sky;uniform float far;
+    gl.attachShader(p,sh(gl.FRAGMENT_SHADER,`precision mediump float;uniform sampler2D s;uniform vec3 sky;uniform float far;uniform float light;
       varying vec2 vt;varying vec3 vc;varying float d;void main(){vec4 x=texture2D(s,vt);if(x.a<0.1)discard;
-      float f=clamp((d-far*0.7)/(far*0.3),0.0,1.0);gl_FragColor=vec4(mix(x.rgb*vc,sky,f),x.a);}`));
+      float f=clamp((d-far*0.7)/(far*0.3),0.0,1.0);gl_FragColor=vec4(mix(x.rgb*vc*light,sky,f),x.a);}`));
     gl.linkProgram(p);gl.useProgram(p);
     this.a={p:gl.getAttribLocation(p,"p"),t:gl.getAttribLocation(p,"t"),c:gl.getAttribLocation(p,"c")};
-    this.u={m:gl.getUniformLocation(p,"m"),eye:gl.getUniformLocation(p,"eye"),sky:gl.getUniformLocation(p,"sky"),far:gl.getUniformLocation(p,"far")};
+    this.u={m:gl.getUniformLocation(p,"m"),eye:gl.getUniformLocation(p,"eye"),sky:gl.getUniformLocation(p,"sky"),far:gl.getUniformLocation(p,"far"),light:gl.getUniformLocation(p,"light")};
     const tex=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,tex);
     gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,atlas);
     for(const[k,v]of[["MIN_FILTER","NEAREST"],["MAG_FILTER","NEAREST"],["WRAP_S","CLAMP_TO_EDGE"],["WRAP_T","CLAMP_TO_EDGE"]])
@@ -67,7 +67,7 @@ class Renderer{
     const dot=v=>v[0]*eye[0]+v[1]*eye[1]+v[2]*eye[2],tx=-dot(r),ty=-dot(u),tz=-dot(b);
     gl.uniformMatrix4fv(this.u.m,false,new Float32Array([
       A*r[0],f*u[0],B*b[0],-b[0], A*r[1],f*u[1],B*b[1],-b[1], A*r[2],f*u[2],B*b[2],-b[2], A*tx,f*ty,B*tz+C,-tz]));
-    gl.uniform3fv(this.u.eye,eye);gl.uniform3fv(this.u.sky,this.sky);gl.uniform1f(this.u.far,far);
+    gl.uniform3fv(this.u.eye,eye);gl.uniform3fv(this.u.sky,this.sky);gl.uniform1f(this.u.far,far);gl.uniform1f(this.u.light,this.light??1);
   }
   blend(on){const gl=this.gl;if(on){gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);gl.disable(gl.CULL_FACE);}
     else{gl.disable(gl.BLEND);gl.depthMask(true);gl.enable(gl.CULL_FACE);}}

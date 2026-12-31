@@ -28,3 +28,17 @@ label{display:flex;gap:12px;align-items:center;justify-content:space-between;wid
 .panel p{font-size:12px}
 .grid{display:grid;grid-template-columns:repeat(9,52px)}
 @media (max-width:520px){.slot{width:10.5vw;height:10.5vw}.grid{grid-template-columns:repeat(9,10.5vw)}}
+select{font:inherit;padding:4px;width:180px}
+#stats{position:fixed;bottom:68px;left:50%;transform:translateX(-50%);width:468px;max-width:96vw;display:flex;justify-content:space-between}
+#stats img{width:18px;height:18px;image-rendering:pixelated}
+#health,#food{display:flex}#food{flex-direction:row-reverse}
+#air{position:fixed;bottom:90px;width:100%;text-align:center;color:#9df}
+#itemname{bottom:96px!important}
+#craftarea,#furnacearea{display:flex;align-items:center;gap:10px;justify-content:center;flex-wrap:wrap}
+#craftgrid.two{grid-template-columns:repeat(2,52px)}#craftgrid.three{grid-template-columns:repeat(3,52px)}
+button.small{width:auto;font-size:13px;padding:6px}
+#book{display:flex;flex-wrap:wrap;gap:4px;max-width:468px;max-height:120px;overflow:auto}
+#book .slot{cursor:pointer}#book .slot.no{opacity:.35}
+.wear{position:absolute;left:5px;bottom:3px;height:3px;background:#3c3}
+#fflame,#farrow{color:#a40;min-width:60px;text-align:center}
+@media (max-width:520px){#craftgrid.two{grid-template-columns:repeat(2,10.5vw)}#craftgrid.three{grid-template-columns:repeat(3,10.5vw)}}
