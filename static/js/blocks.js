@@ -7,7 +7,8 @@ const TILE_NAMES=["grass_top","grass_side","dirt","stone","sand","log_side","log
 "table_top","table_side","furnace_top","furnace_side",
 "tall_grass","dandelion","poppy","cornflower","daisy","tulip",
 "birch_side","birch_top","birch_leaves","birch_planks","spruce_side","spruce_top","spruce_leaves","spruce_planks",
-"cherry_side","cherry_top","cherry_leaves","cherry_planks"];
+"cherry_side","cherry_top","cherry_leaves","cherry_planks",
+"crack0","crack1","crack2","crack3"];
 const ATLAS_N=8;
 
 const TILE=32;
@@ -71,6 +72,8 @@ function makeAtlas(){
       case"log_top":rings([86,62,36],[194,158,101],[164,128,77]);break;
       case"leaves":foliage(["#1f5219","#2a6a20","#358028","#43972f"],["#57ad3a","#69c046","#4a9c33"]);break;
       case"planks":planks();break;
+      case"crack0":case"crack1":case"crack2":case"crack3":{clear();const stage=+name[5],cr=rng(55);
+        for(let k=0;k<9;k++){let x=15,y=15,dx=cr()*2-1,dy=cr()*2-1;for(let q=0;q<4+stage*4;q++){px(x|0,y|0,[20,18,18]);x+=dx+(cr()-.5);y+=dy+(cr()-.5);}}}break;
       case"tall_grass":clear();for(let k=0;k<17;k++){let x=2+(r()*27|0);const h=10+(r()*18|0),lean=r()<.5?-1:1,c=hex(["#4f9635","#62ab41","#76c24c"][r()*3|0]);
         for(let q=0;q<h;q++){const y=31-q;px(x,y,shade(c,.7+q/h*.5));if(q<h*.6)px(x+1,y,shade(c,.62+q/h*.4));if(q>h*.55&&q%4===0)x+=lean;}}break;
       case"dandelion":flower("#ffd92e","#f5a500","round");break;

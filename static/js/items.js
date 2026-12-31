@@ -18,6 +18,7 @@ const SHAPES={
   meat:["....###.","...#####","..######","..#####.","...###..","..s.....","ss......",".s......"]
 };
 // 8x8 shapes are smoothed to 16x16 (Scale2x), then shaded and outlined.
+const PIXELS=new Map(); // icon url -> canvas, reused for the 3D item in hand
 function pixelIcon(shape,color,half){
   const src=SHAPES[shape],at=(x,y)=>src[y]?.[x]||".",big=Array.from({length:16},()=>Array(16).fill("."));
   for(let y=0;y<8;y++)for(let x=0;x<8;x++){const P=at(x,y),A=at(x,y-1),B=at(x+1,y),C=at(x-1,y),D=at(x,y+1);
@@ -32,7 +33,7 @@ function pixelIcon(shape,color,half){
     g.fillStyle="rgb("+[1,3,5].map(k=>{const h=base.length===4?base[(k+1)/2]+base[(k+1)/2]:base.slice(k,k+2);return Math.min(255,parseInt(h,16)*light);}).join()+")";
     g.fillRect(x+1,y+1,1,1);
   }
-  return c.toDataURL();
+  const url=c.toDataURL();PIXELS.set(url,c);return url;
 }
 const ITEMS={};
 function item(id,name,shape,color,extra={}){ITEMS[id]={id,name,shape,color,...extra};}

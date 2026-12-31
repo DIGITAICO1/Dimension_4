@@ -18,6 +18,7 @@ const down={};
 /* ---------- world and saving ---------- */
 function hashSeed(s){if(!s)return(Math.random()*4294967296)>>>0;let h=2166136261;for(const ch of s)h=Math.imul(h^ch.charCodeAt(0),16777619);return h>>>0;}
 function startWorld(data){
+  anim.particles.length=0;anim.crack=null;
   if(world)for(const c of world.chunks.values())R.free(c.mesh);
   world=new World(data.seed,data.changes||{});
   inv=data.inv||Array(36).fill(null);selected=data.selected||0;held=null;
@@ -244,7 +245,7 @@ addEventListener("mousemove",e=>{
 $("game").addEventListener("mousedown",e=>{
   if(state!=="play")return;
   if(!document.pointerLockElement){play();return;}
-  if(e.button===0)mouse.left=true;if(e.button===2){mouse.right=true;placeTimer=0;use();}
+  if(e.button===0){mouse.left=true;swing();}if(e.button===2){mouse.right=true;placeTimer=0;use();}
 });
 addEventListener("mouseup",e=>{if(e.button===0)mouse.left=false;if(e.button===2)mouse.right=false;});
 addEventListener("wheel",e=>{if(state==="play"){selected=(selected+(e.deltaY>0?1:8))%9;drawSlots();}});
@@ -326,13 +327,14 @@ function useBucket(){
 }
 function use(){ // use the held bucket or open a block the player is looking at
   const hit=raycast();
-  if(!(hit&&(hit.id===TABLE||hit.id===FURNACE)&&!down[opts.keys.sneak])){if(useBucket())mouse.right=false;return;}
+  if(!(hit&&(hit.id===TABLE||hit.id===FURNACE)&&!down[opts.keys.sneak])){if(useBucket()){swing();mouse.right=false;}return;}
+  swing();
   if(hit.id===TABLE){mouse.right=false;openScreen("table");}
   else if(hit.id===FURNACE){mouse.right=false;openScreen("furnace",hit.pos.join());}
 }
 function breakBlock(hit){
   const tool=ITEMS[inv[selected]?.id],id=hit.id;
-  world.set(...hit.pos,AIR);exhaustion+=.025;
+  world.set(...hit.pos,AIR);exhaustion+=.025;burst(hit.pos,id,18);
   if(id===FURNACE){const k=hit.pos.join(),f=furnaces[k];if(f){for(const s of[f.in,f.fuel,f.out])if(s)give(s.id,s.n,s.d);delete furnaces[k];}}
   const need=NEEDS[id]||0;
   if(!need||(tool?.kind==="pickaxe"&&tool.tier>=need)){
@@ -347,12 +349,16 @@ function interact(dt){
   if(mouse.left&&hit&&BLOCKS[hit.id].time<Infinity){
     const key=hit.pos.join()+":"+inv[selected]?.id;if(!breaking||breaking.key!==key)breaking={key,t:0};
     breaking.t+=dt;frac=breaking.t/breakTime(hit.id,inv[selected]?.id);
+    anim.mining=true;
+    if(Math.random()<dt*9)burst(hit.pos,hit.id,1);
     if(frac>=1){breakBlock(hit);breaking=null;frac=0;}
   }else breaking=null;
+  anim.crack=breaking?{pos:hit.pos,stage:Math.min(3,frac*4|0)}:null;
   $("progress").style.display=frac?"block":"none";$("progress").firstChild.style.width=frac*100+"%";
   placeTimer-=dt;
   const s=inv[selected],item=s&&ITEMS[s.id];
   if(mouse.right&&item?.food&&(player.food<20||item.always)){
+    anim.eating=true;
     if((eating+=dt)>1.2){eating=0;player.food=Math.min(20,player.food+item.food);if(item.heal)player.hp=Math.min(20,player.hp+item.heal);
       if(!--s.n)inv[selected]=null;drawSlots();drawStats();}
   }else eating=0;
@@ -360,7 +366,7 @@ function interact(dt){
     placeTimer=.25;const[x,y,z]=isPlant(hit.id)?hit.pos:hit.prev;
     if(y>=0&&y<CH&&!solid(world.get(x,y,z))&&(!isPlant(s.id)||[GRASS,DIRT,SNOW].includes(world.get(x,y-1,z)))){
       const p=player,inside=x+1>p.x-HW&&x<p.x+HW&&z+1>p.z-HW&&z<p.z+HW&&y+1>p.y&&y<p.y+1.8;
-      if(!inside||isPlant(s.id)){world.set(x,y,z,s.id);if(!--s.n)inv[selected]=null;drawSlots();}
+      if(!inside||isPlant(s.id)){swing();world.set(x,y,z,s.id);if(!--s.n)inv[selected]=null;drawSlots();}
     }
   }
 }
@@ -374,9 +380,10 @@ function character(out){
       v[i]=p.x+lx*cos+lz*sin;v[i+1]=p.y+ly;v[i+2]=p.z-lx*sin+lz*cos;}
     out.push(...v);}};
   const skin=[.92,.72,.55],hair=[.35,.2,.45],shirt=[.45,.25,.65],pants=[.2,.22,.32];
+  const arm=swingAngle();
   const leg=(x,a)=>box(x,0,-.125,.25,.72,.25,pants,.72,a);leg(-.25,swing);leg(0,-swing);
   box(-.25,.72,-.125,.5,.68,.25,shirt);
-  box(-.45,.72,-.125,.2,.68,.25,skin,1.35,-swing);box(.25,.72,-.125,.2,.68,.25,skin,1.35,swing);
+  box(-.45,.72,-.125,.2,.68,.25,skin,1.35,-swing);box(.25,.72,-.125,.2,.68,.25,skin,1.35,swing+arm);
   box(-.22,1.4,-.22,.44,.34,.44,skin);box(-.23,1.74,-.23,.46,.1,.46,hair);box(-.225,1.45,.16,.45,.3,.07,hair);
   box(-.14,1.56,-.225,.08,.06,.02,[.1,.1,.2]);box(.06,1.56,-.225,.08,.06,.02,[.1,.1,.2]);
 }
@@ -408,11 +415,14 @@ function render(){
   // 10 minute day
   const ang=playing?clock/600*Math.PI*2+.55:1;
   R.environment(ang,performance.now()/1000,isWater(world.get(...eye.map(Math.floor))));
+  if(!view&&playing)eye=[eye[0],eye[1]+Math.abs(Math.sin(walkTime))*.055*anim.moving,eye[2]];
   R.begin(eye,yaw,pitch,D*CS);
   for(const c of visible)R.draw(c.mesh.solid);
   if(view){const v=[];character(v);R.gl.disable(R.gl.CULL_FACE);R.drawDynamic(v);R.gl.enable(R.gl.CULL_FACE);}
   if(state==="play"){const h=raycast();if(h){R.gl.disable(R.gl.CULL_FACE);R.drawDynamic(outline(h.pos));R.gl.enable(R.gl.CULL_FACE);}}
+  drawEffects();
   R.blend(true);for(const c of visible)R.draw(c.mesh.water);R.blend(false);
+  if(playing&&!view&&player.hp>0)drawHand(eye,yaw,pitch);
   $("water").style.display=isWater(world.get(...eye.map(Math.floor)))?"block":"none";
   $("info").textContent=`XYZ ${player.x.toFixed(1)} ${player.y.toFixed(1)} ${player.z.toFixed(1)}\n${world.biome(Math.floor(player.x),Math.floor(player.z))}`;
 }
@@ -420,7 +430,8 @@ let last=performance.now();
 function loop(now){
   const dt=Math.min(.05,(now-last)/1000);last=now;
   if(playing){
-    if(state==="play"||state==="inventory"){clock+=dt;update(dt);tickFurnaces(dt);if((waterTimer+=dt)>.25){waterTimer=0;world.flowStep();}if((saveTimer+=dt)>5){saveTimer=0;save();}}
+    if(state==="play"||state==="inventory"){clock+=dt;anim.mining=anim.eating=false;if(state!=="play")anim.crack=null;
+      update(dt);animate(dt);tickFurnaces(dt);if((waterTimer+=dt)>.25){waterTimer=0;world.flowStep();}if((saveTimer+=dt)>5){saveTimer=0;save();}}
     render();
   }
   requestAnimationFrame(loop);

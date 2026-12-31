@@ -33,28 +33,43 @@ class World{
     // grass and flowers
     for(let z=z0;z<z0+CS;z++)for(let x=x0;x<x0+CS;x++){
       const h=this.height(x,z),b=this.biome(x,z);if(h<=SEA+1||(b!=="Plains"&&b!=="Forest"))continue;
-      const r=this.hash(x,77,z),patch=this.noise(x,z,14,11);
-      if(r<(patch>.55?.3:.06))set(x,h+1,z,TALL_GRASS,true);
-      else if(r>.985||(patch<.25&&r>.9))set(x,h+1,z,[DANDELION,POPPY,CORNFLOWER,DAISY,TULIP][this.noise(x,z,9,12)*5|0],true);
+      const r=this.hash(x,77,z),patch=this.noise(x,z,14,11),flowers=[DANDELION,POPPY,CORNFLOWER,DAISY,TULIP];
+      if(r>.93||(patch<.34&&r>.78))set(x,h+1,z,flowers[r<.965&&patch<.34?this.noise(x,z,9,12)*5|0:this.hash(x,76,z)*5|0],true);
+      else if(r<(patch>.55?.34:.09))set(x,h+1,z,TALL_GRASS,true);
     }
-    // trees and cacti (check a margin so they cross chunk borders)
-    for(let z=z0-2;z<z0+CS+2;z++)for(let x=x0-2;x<x0+CS+2;x++){
-      const r=this.hash(x,99,z),b=this.biome(x,z),h=this.height(x,z);
-      if(h<=SEA+1)continue;
-      if(b==="Desert"){if(r<.006)for(let k=1;k<=3;k++)set(x,h+k,z,CACTUS);continue;}
-      if(r>=(b==="Forest"?.025:b==="Snowy Peaks"?.008:.004))continue;
-      const pick=this.hash(x,97,z);
-      const kind=b==="Snowy Peaks"?"spruce":b==="Forest"?(pick<.4?"birch":pick<.47?"spruce":"oak"):(pick<.2?"cherry":pick<.35?"birch":"oak");
-      const[log,leaf]={oak:[LOG,LEAVES],birch:[BIRCH_LOG,BIRCH_LEAVES],spruce:[SPRUCE_LOG,SPRUCE_LEAVES],cherry:[CHERRY_LOG,CHERRY_LEAVES]}[kind];
-      const th=(kind==="spruce"?6:kind==="birch"?5:4)+(this.hash(x,98,z)*3|0);
-      const disc=(dy,rad)=>{for(let dz=-rad;dz<=rad;dz++)for(let dx=-rad;dx<=rad;dx++)
-        if(!(rad>0&&Math.abs(dx)===rad&&Math.abs(dz)===rad))set(x+dx,h+dy,z+dz,leaf,true);};
-      if(kind==="spruce"){disc(th+2,0);disc(th+1,1);for(let dy=th,k=0;dy>2;dy--,k++)disc(dy,k%2?2:1);}
-      else for(let dy=th-2;dy<=th+1;dy++)disc(dy,dy<th?2:1);
-      for(let k=1;k<=th;k++)set(x,h+k,z,log);
+    // trees and cacti (check a margin so big crowns cross chunk borders)
+    for(let z=z0-6;z<z0+CS+6;z++)for(let x=x0-6;x<x0+CS+6;x++){
+      const r=this.hash(x,99,z);if(r>=.028)continue;
+      const b=this.biome(x,z),h=this.height(x,z);if(h<=SEA+1)continue;
+      if(b==="Desert"){if(r<.006)for(let k=1;k<=2+(this.hash(x,98,z)*3|0);k++)set(x,h+k,z,CACTUS);continue;}
+      if(r>=(b==="Forest"?.028:b==="Snowy Peaks"?.01:.0045))continue;
+      this.tree(x,h,z,b,set);
     }
     for(const k in (this.changes[cx+","+cz]||{}))d[k]=this.changes[cx+","+cz][k];
     return d;
+  }
+  // trees come in several sizes: bushes, normal and big ones with branches
+  tree(x,h,z,biome,set){
+    const R=n=>this.hash(x,n,z),pick=R(97),size=R(96),big=size>.86,small=size<.2;
+    const kind=biome==="Snowy Peaks"?"spruce":biome==="Forest"?(pick<.4?"birch":pick<.5?"spruce":"oak"):(pick<.2?"cherry":pick<.35?"birch":"oak");
+    const[log,leaf]={oak:[LOG,LEAVES],birch:[BIRCH_LOG,BIRCH_LEAVES],spruce:[SPRUCE_LOG,SPRUCE_LEAVES],cherry:[CHERRY_LOG,CHERRY_LEAVES]}[kind];
+    const blob=(cx,cy,cz,rx,ry)=>{for(let dy=-ry;dy<=ry;dy++)for(let dz=-rx;dz<=rx;dz++)for(let dx=-rx;dx<=rx;dx++){
+      const m=(dx*dx+dz*dz)/(rx*rx+.8)+dy*dy/(ry*ry+.8);if(m<=1+this.hash(cx+dx,cy+dy,cz+dz)*.3-.1)set(cx+dx,cy+dy,cz+dz,leaf,true);}};
+    const trunk=n=>{for(let k=1;k<=n;k++)set(x,h+k,z,log);};
+    if(kind==="spruce"){
+      const th=small?4+(R(98)*2|0):big?11+(R(98)*4|0):6+(R(98)*3|0),wide=big?3:2;
+      for(let dy=th,k=0;dy>(big?3:1);dy--,k++){const rad=k===0?1:k%2?1+Math.min(wide-1,k/3|0):Math.max(1,Math.min(wide,1+(k/3|0))-1);
+        for(let dz=-rad;dz<=rad;dz++)for(let dx=-rad;dx<=rad;dx++)if(Math.abs(dx)+Math.abs(dz)<=rad+(rad>1?1:0))set(x+dx,h+dy,z+dz,leaf,true);}
+      set(x,h+th+1,z,leaf,true);set(x,h+th+2,z,leaf,true);trunk(th);return;}
+    if(small&&kind==="oak"){trunk(1);blob(x,h+2,z,2,1);return;}
+    const th=(kind==="birch"?(big?9:small?4:6):kind==="cherry"?(big?6:4):(big?7:4))+(R(98)*3|0);
+    if(big&&kind!=="birch"){ // branches with their own leaf clusters
+      for(const[n,[dx,dz]]of[[1,0],[-1,0],[0,1],[0,-1]].entries()){if(R(80+n)<.3)continue;
+        const at=th-3+(R(84+n)*2|0);for(let k=1;k<=3;k++)set(x+dx*k,h+at+(k>1?1:0),z+dz*k,log);
+        blob(x+dx*3,h+at+2,z+dz*3,2,1);}
+      blob(x,h+th+1,z,3,kind==="cherry"?1:2);
+    }else blob(x,h+th,z,small?1:2,kind==="birch"&&!small?2:1+(R(95)>.5?1:0));
+    trunk(th);
   }
   chunk(cx,cz){const k=cx+","+cz;let c=this.chunks.get(k);
     if(!c){c={cx,cz,data:this.generate(cx,cz),dirty:true,mesh:null};this.chunks.set(k,c);}return c;}
