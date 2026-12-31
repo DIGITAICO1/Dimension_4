@@ -128,7 +128,7 @@ function takeCraft(){
   grid.forEach((s,i)=>{if(s&&!--s.n)grid[i]=null;});
   drawSlots();
 }
-function count(id){return inv.concat(grid).reduce((a,s)=>a+(s&&s.id===id?s.n:0),0);}
+function count(id){return inv.concat(grid).reduce((a,s)=>a+(s&&generic(s.id)===id?s.n:0),0);}
 function emptyGrid(){grid.forEach((s,i)=>{if(s){give(s.id,s.n,s.d);grid[i]=null;}});}
 function canMake(r){const need={};for(const id of r.cells)if(id)need[id]=(need[id]||0)+1;
   return Object.entries(need).every(([id,n])=>count(+id)>=n);}
@@ -143,7 +143,7 @@ function drawBook(){
 function autoFill(r){
   emptyGrid();if(!canMake(r))return drawSlots();
   r.cells.forEach((id,i)=>{if(!id)return;const x=i%r.w,y=i/r.w|0,at=y*3+x;
-    const j=inv.findIndex(s=>s&&s.id===id);grid[at]={id,n:1};if(!--inv[j].n)inv[j]=null;});
+    const j=inv.findIndex(s=>s&&generic(s.id)===id);grid[at]={id:inv[j].id,n:1};if(!--inv[j].n)inv[j]=null;});
   drawSlots();
 }
 function openScreen(kind,key){
@@ -336,7 +336,8 @@ function breakBlock(hit){
   if(id===FURNACE){const k=hit.pos.join(),f=furnaces[k];if(f){for(const s of[f.in,f.fuel,f.out])if(s)give(s.id,s.n,s.d);delete furnaces[k];}}
   const need=NEEDS[id]||0;
   if(!need||(tool?.kind==="pickaxe"&&tool.tier>=need)){
-    if(id===LEAVES){if(Math.random()<.07)give(APPLE);}
+    if(isLeaves(id)){if(id===LEAVES&&Math.random()<.07)give(APPLE);}
+    else if(id===TALL_GRASS){}
     else give(DROPS[id]??BLOCKS[id].drop);
   }
   if(tool?.dur&&BLOCKS[id].time>.3)wear();
@@ -356,10 +357,10 @@ function interact(dt){
       if(!--s.n)inv[selected]=null;drawSlots();drawStats();}
   }else eating=0;
   if(mouse.right&&placeTimer<=0&&hit&&hit.prev&&s&&BLOCKS[s.id]){
-    placeTimer=.25;const[x,y,z]=hit.prev;
-    if(y>=0&&y<CH&&!solid(world.get(x,y,z))){
+    placeTimer=.25;const[x,y,z]=isPlant(hit.id)?hit.pos:hit.prev;
+    if(y>=0&&y<CH&&!solid(world.get(x,y,z))&&(!isPlant(s.id)||[GRASS,DIRT,SNOW].includes(world.get(x,y-1,z)))){
       const p=player,inside=x+1>p.x-HW&&x<p.x+HW&&z+1>p.z-HW&&z<p.z+HW&&y+1>p.y&&y<p.y+1.8;
-      if(!inside){world.set(x,y,z,s.id);if(!--s.n)inv[selected]=null;drawSlots();}
+      if(!inside||isPlant(s.id)){world.set(x,y,z,s.id);if(!--s.n)inv[selected]=null;drawSlots();}
     }
   }
 }

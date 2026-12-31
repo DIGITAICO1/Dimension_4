@@ -60,7 +60,7 @@ function recipe(out,n,rows,key){
 item(BUCKET,"Bucket","bucket","#d5d5dc",{stack:16});
 item(WATER_BUCKET,"Water Bucket","bucket","#d5d5dc",{stack:1});
 recipe(BUCKET,1,["I I"," I "],{I:IRON_INGOT});
-recipe(PLANKS,4,["L"],{L:LOG});
+LOGS.forEach((log,k)=>recipe(PLANK_TYPES[k],4,["L"],{L:log}));
 recipe(STICK,4,["P","P"],{P:PLANKS});
 recipe(TABLE,1,["PP","PP"],{P:PLANKS});
 recipe(FURNACE,1,["CCC","C C","CCC"],{C:COBBLE});
@@ -71,7 +71,10 @@ MATERIALS.forEach(([label,mat,tier,speed,dur,color],m)=>{
 });
 
 // Grid matching ignores where the shape sits in the grid; mirrored shapes also match.
+// any kind of plank works wherever a recipe asks for planks
+const generic=id=>PLANK_TYPES.includes(id)?PLANKS:id;
 function findRecipe(ids,size){
+  ids=ids.map(generic);
   const xs=[],ys=[];ids.forEach((id,i)=>{if(id){xs.push(i%size);ys.push(i/size|0);}});
   if(!xs.length)return null;
   const x0=Math.min(...xs),y0=Math.min(...ys),w=Math.max(...xs)-x0+1,h=Math.max(...ys)-y0+1;
@@ -79,12 +82,12 @@ function findRecipe(ids,size){
     r.cells.every((c,i)=>ids[(y0+(i/w|0))*size+x0+(flip?w-1-i%w:i%w)]===c)))||null;
 }
 const SMELT={[RAW_COPPER]:COPPER_INGOT,[RAW_IRON]:IRON_INGOT,[RAW_GOLD]:GOLD_INGOT,[COBBLE]:STONE,[SAND]:GLASS};
-const FUEL={[COAL_ITEM]:8,[LOG]:1.5,[PLANKS]:1.5,[STICK]:.5}; // items smelted per fuel
+const FUEL={[COAL_ITEM]:8,[STICK]:.5,...Object.fromEntries([...LOGS,...PLANK_TYPES].map(id=>[id,1.5]))}; // items smelted per fuel
 const SMELT_TIME=6;
 const DROPS={[COAL]:COAL_ITEM,[COPPER]:RAW_COPPER,[IRON]:RAW_IRON,[GOLD]:RAW_GOLD,[EMERALD]:EMERALD_GEM,[AMETHYST]:AMETHYST_GEM,[REDSTONE]:REDSTONE_DUST};
 // minimum pickaxe tier needed to get a drop
 const NEEDS={[STONE]:1,[COBBLE]:1,[COAL]:1,[FURNACE]:1,[COPPER]:2,[IRON]:2,[GOLD]:3,[EMERALD]:3,[AMETHYST]:3,[REDSTONE]:3};
-const TOOL_FOR={pickaxe:[STONE,COBBLE,COAL,COPPER,IRON,GOLD,EMERALD,AMETHYST,REDSTONE,FURNACE],axe:[LOG,PLANKS,TABLE],shovel:[GRASS,DIRT,SAND,SNOW]};
+const TOOL_FOR={pickaxe:[STONE,COBBLE,COAL,COPPER,IRON,GOLD,EMERALD,AMETHYST,REDSTONE,FURNACE],axe:[...LOGS,...PLANK_TYPES,TABLE],shovel:[GRASS,DIRT,SAND,SNOW]};
 function breakTime(block,held){
   const t=ITEMS[held],base=BLOCKS[block].time;
   if(t?.kind&&TOOL_FOR[t.kind]?.includes(block))return base/t.speed;

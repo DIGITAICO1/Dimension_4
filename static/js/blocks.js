@@ -4,7 +4,10 @@ function rng(seed){let a=seed>>>0;return()=>{a=(a+0x6D2B79F5)>>>0;let t=Math.imu
 
 const TILE_NAMES=["grass_top","grass_side","dirt","stone","sand","log_side","log_top","leaves","planks","water",
 "coal","copper","iron","gold","emerald","amethyst","redstone","cobble","snow","snow_side","cactus","bedrock","glass",
-"table_top","table_side","furnace_top","furnace_side"];
+"table_top","table_side","furnace_top","furnace_side",
+"tall_grass","dandelion","poppy","cornflower","daisy","tulip",
+"birch_side","birch_top","birch_leaves","birch_planks","spruce_side","spruce_top","spruce_leaves","spruce_planks",
+"cherry_side","cherry_top","cherry_leaves","cherry_planks"];
 const ATLAS_N=8;
 
 const TILE=32;
@@ -35,10 +38,26 @@ function makeAtlas(){
       for(let y=-R-1;y<=R+1;y++)for(let x=-R-1;x<=R+1;x++){const m=Math.abs(x)+Math.abs(y*1.2);
         if(m<=R)px(cx+x,cy+y,shade(c,x+y<-1?1.35:x+y>1?.68:1));else if(m<=R+1.3)px(cx+x,cy+y,[58,58,64]);}
       px(cx-1,cy-1,[255,255,255]);});};
-    const planks=()=>{const p=["#9a7342","#a67e49","#b28a52","#bd955b"].map(hex);
+    const planks=(cols=["#9a7342","#a67e49","#b28a52","#bd955b"])=>{const p=cols.map(hex);
       for(let b=0;b<4;b++){const base=p[r()*4|0],seam=r()*32|0,grain=lattice(8);
         for(let y=0;y<8;y++)for(let x=0;x<32;x++){let f=.92+grain(x*.35,y*4+b*9)*.18+(r()-.5)*.06;if(y===0)f*=1.14;if(y===7)f=.62;if(x===seam)f=.62;if(x===(seam+1)%32&&y<7)f*=1.12;px(x,b*8+y,shade(base,f));}
         [seam+3,seam+29].forEach(x=>{px(x,b*8+3,[70,52,32]);px(x,b*8+2,[200,170,120]);});}};
+    const bark=(cols,dark,dash)=>{const col=lattice(16);each((x,y)=>{const v=col(x,y*.12)*.8+r()*.2;px(x,y,hex(cols[Math.min(4,v*5|0)]));});
+      for(let k=0;k<(dash?14:9);k++){const x=r()*32|0,y=r()*32|0,n=4+r()*7;for(let q=0;q<n;q++){if(dash){px(x+q,y,dark);if(q>1&&q<n-2)px(x+q,y+1,dark);}else px(x,y+q,dark);}}};
+    const rings=(edge,light,deep)=>each((x,y)=>{const m=Math.max(Math.abs(x-15.5),Math.abs(y-15.5)),n=(r()-.5)*14;
+      px(x,y,m>13?shade(edge,.85+r()*.35):((m|0)%4<2?light:deep).map(v=>v+n));});
+    const foliage=(base,bright)=>{ramp(base,.5);
+      for(let k=0;k<70;k++){const x=r()*32|0,y=r()*32|0,c=hex(bright[r()*3|0]);px(x,y,c);px(x+1,y,c);px(x,y+1,c);px(x+1,y+1,shade(c,.7));px(x+2,y+1,shade(hex(base[0]),.9));}
+      for(let k=0;k<38;k++){const x=r()*32|0,y=r()*32|0;px(x,y,[0,0,0],0);px(x+1,y,[0,0,0],0);px(x,y+1,[0,0,0],0);}};
+    // plants are cut-out sprites drawn on a transparent tile
+    const clear=()=>each((x,y)=>px(x,y,[0,0,0],0));
+    const stem=(x,top)=>{for(let y=top;y<32;y++){px(x,y,[62,132,40]);px(x+1,y,[46,104,30]);}
+      for(let k=0;k<4;k++){px(x-1-k,27-k,[82,160,52]);px(x-1-k,28-k,[62,132,40]);px(x+2+k,24-k,[82,160,52]);px(x+2+k,25-k,[62,132,40]);}};
+    const flower=(petal,heart,style)=>{clear();stem(15,14);const c=hex(petal),h=hex(heart);
+      for(let y=-7;y<=7;y++)for(let x=-7;x<=7;x++){const m=Math.hypot(x,y),an=Math.atan2(y,x);
+        const inside=style==="cup"?Math.abs(x)<=5&&y>=-5&&y<=4&&!(y<-1&&(x===-2||x===2))&&!(y>2&&Math.abs(x)>3):m<=(style==="star"?3.6+3*Math.abs(Math.cos(an*3)):5.6);
+        if(inside)px(15+x,11+y,shade(c,y<-2?1.18:y>2?.75:1));}
+      if(style!=="cup")for(let y=-2;y<=2;y++)for(let x=-2;x<=2;x++)if(x*x+y*y<=5)px(15+x,11+y,shade(h,x+y<0?1.15:.85));};
     const bevel=(x0,y0,w,h,c)=>{for(let y=0;y<h;y++)for(let x=0;x<w;x++){let f=.94+r()*.12;if(x===0||y===0)f*=1.25;if(x===w-1||y===h-1)f*=.68;px(x0+x,y0+y,shade(c,f));}};
     switch(name){
       case"grass_top":ramp(["#4a8a32","#569b39","#62ab41","#6fba49","#7dc752"],.45);
@@ -48,14 +67,29 @@ function makeAtlas(){
       case"stone":stone();break;
       case"sand":ramp(["#cdb983","#d7c48e","#e0ce99","#e8d8a6","#efe2b4"],.5);
         for(let y=4;y<32;y+=8)for(let x=0;x<32;x++){const o=y+Math.round(Math.sin(x/32*Math.PI*4)*1.4);px(x,o,[238,225,180]);px(x,o+1,[200,178,124]);}break;
-      case"log_side":{const col=lattice(16);each((x,y)=>{const v=col(x*1,y*.12)*.8+r()*.2,c=hex(["#3f2d19","#553d22","#684b2a","#7a5932","#8c673b"][Math.min(4,v*5|0)]);px(x,y,c);});
-        for(let k=0;k<9;k++){const x=r()*32|0,y=r()*32|0;for(let q=0;q<4+r()*7;q++)px(x,y+q,[42,29,16]);}}break;
-      case"log_top":each((x,y)=>{const m=Math.max(Math.abs(x-15.5),Math.abs(y-15.5)),n=(r()-.5)*14;
-        px(x,y,m>13?shade([86,62,36],.85+r()*.35):((m|0)%4<2?[194+n,158+n,101+n]:[164+n,128+n,77+n]));});break;
-      case"leaves":{ramp(["#1f5219","#2a6a20","#358028","#43972f"],.5);
-        for(let k=0;k<70;k++){const x=r()*32|0,y=r()*32|0,c=hex(["#57ad3a","#69c046","#4a9c33"][r()*3|0]);px(x,y,c);px(x+1,y,c);px(x,y+1,c);px(x+1,y+1,shade(c,.7));px(x+2,y+1,[24,62,20]);}
-        for(let k=0;k<38;k++){const x=r()*32|0,y=r()*32|0;px(x,y,[0,0,0],0);px(x+1,y,[0,0,0],0);px(x,y+1,[0,0,0],0);}}break;
+      case"log_side":bark(["#3f2d19","#553d22","#684b2a","#7a5932","#8c673b"],[42,29,16]);break;
+      case"log_top":rings([86,62,36],[194,158,101],[164,128,77]);break;
+      case"leaves":foliage(["#1f5219","#2a6a20","#358028","#43972f"],["#57ad3a","#69c046","#4a9c33"]);break;
       case"planks":planks();break;
+      case"tall_grass":clear();for(let k=0;k<17;k++){let x=2+(r()*27|0);const h=10+(r()*18|0),lean=r()<.5?-1:1,c=hex(["#4f9635","#62ab41","#76c24c"][r()*3|0]);
+        for(let q=0;q<h;q++){const y=31-q;px(x,y,shade(c,.7+q/h*.5));if(q<h*.6)px(x+1,y,shade(c,.62+q/h*.4));if(q>h*.55&&q%4===0)x+=lean;}}break;
+      case"dandelion":flower("#ffd92e","#f5a500","round");break;
+      case"poppy":flower("#e03028","#301818","round");break;
+      case"cornflower":flower("#4a6cf0","#2c3a9c","star");break;
+      case"daisy":flower("#f4f4f4","#ffc928","star");break;
+      case"tulip":flower("#f070a8","#f070a8","cup");break;
+      case"birch_side":bark(["#cfcdc0","#dad8cc","#e4e2d7","#edebe2","#f5f3ec"],[52,50,46],true);break;
+      case"birch_top":rings([224,222,212],[216,192,138],[190,166,114]);break;
+      case"birch_leaves":foliage(["#4c6e2c","#5d8436","#6f9b41","#83b04c"],["#9cc85c","#aed86c","#8cbc52"]);break;
+      case"birch_planks":planks(["#c9b87e","#d3c38a","#dccd96","#e4d6a2"]);break;
+      case"spruce_side":bark(["#24170c","#301f11","#3c2816","#48311c","#553b23"],[22,13,6]);break;
+      case"spruce_top":rings([52,34,18],[134,100,60],[106,78,46]);break;
+      case"spruce_leaves":foliage(["#16362a","#1d4535","#255441","#2e634c"],["#3a7458","#448264","#33684f"]);break;
+      case"spruce_planks":planks(["#5e4326","#684b2b","#725431","#7c5c37"]);break;
+      case"cherry_side":bark(["#3a2028","#4a2a34","#5a3440","#6a3e4c","#784858"],[196,150,158],true);break;
+      case"cherry_top":rings([80,44,56],[224,166,158],[204,140,136]);break;
+      case"cherry_leaves":foliage(["#c4648c","#d87aa0","#e891b4","#f2a8c6"],["#ffc4da","#ffd6e6","#f8b4d0"]);break;
+      case"cherry_planks":planks(["#d89a92","#e0a79e","#e8b4aa","#efc1b7"]);break;
       case"water":{const n=lattice(4),m=lattice(8);each((x,y)=>{const v=n(x,y)*.65+m(x,y)*.35;px(x,y,[30+v*40,96+v*70,188+v*55],170);});}break;
       case"coal":ore("#2e2e34");break;
       case"copper":ore("#d67a4a");break;
@@ -114,9 +148,18 @@ def(BEDROCK,"Bedrock",["bedrock"],Infinity);
 def(GLASS,"Glass",["glass"],.4);
 def(TABLE,"Crafting Table",["table_top","table_side","planks"],1.5);
 def(FURNACE,"Furnace",["furnace_top","furnace_side","furnace_top"],2.5);
-const opaque=id=>id!==AIR&&!(id===8||(id>=30&&id<=37))&&id!==GLASS&&id!==LEAVES;
+const opaque=id=>id!==AIR&&id!==undefined&&!(id===8||(id>=30&&id<=37))&&id!==GLASS&&!isPlant(id)&&!isLeaves(id);
+const TALL_GRASS=23,DANDELION=24,POPPY=25,CORNFLOWER=26,DAISY=27,TULIP=28;
+[[TALL_GRASS,"Grass","tall_grass"],[DANDELION,"Dandelion","dandelion"],[POPPY,"Poppy","poppy"],[CORNFLOWER,"Cornflower","cornflower"],
+ [DAISY,"Daisy","daisy"],[TULIP,"Pink Tulip","tulip"]].forEach(([id,n,t])=>def(id,n,[t],.05));
+const isPlant=id=>id>=23&&id<=28;
+const BIRCH_LOG=40,BIRCH_LEAVES=41,BIRCH_PLANKS=42,SPRUCE_LOG=43,SPRUCE_LEAVES=44,SPRUCE_PLANKS=45,CHERRY_LOG=46,CHERRY_LEAVES=47,CHERRY_PLANKS=48;
+[[40,"Birch","birch"],[43,"Spruce","spruce"],[46,"Cherry","cherry"]].forEach(([id,n,t])=>{
+  def(id,n+" Log",[t+"_top",t+"_side",t+"_top"],1.5);def(id+1,n+" Leaves",[t+"_leaves"],.3);def(id+2,n+" Planks",[t+"_planks"],1.2);});
+const LOGS=[LOG,BIRCH_LOG,SPRUCE_LOG,CHERRY_LOG],PLANK_TYPES=[PLANKS,BIRCH_PLANKS,SPRUCE_PLANKS,CHERRY_PLANKS],LEAF_TYPES=[LEAVES,BIRCH_LEAVES,SPRUCE_LEAVES,CHERRY_LEAVES];
+const isLeaves=id=>LEAF_TYPES.includes(id);
 // 8 is a water source, 30..36 flowing levels 1..7, 37 falling water
 const FALLING=37;
 for(let id=30;id<=FALLING;id++)def(id,"Water",["water"],Infinity);
 const isWater=id=>id===WATER||(id>=30&&id<=FALLING);
-const solid=id=>id!==AIR&&!isWater(id);
+const solid=id=>id!==AIR&&!isWater(id)&&!isPlant(id);

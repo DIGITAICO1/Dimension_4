@@ -18,7 +18,13 @@ function pushFace(out,f,tile,x,y,z,sx=1,sy=1,sz=1,tint){
   for(const i of[0,1,2,0,2,3]){const c=f.c[i];
     out.push(x+c[0]*sx,y+c[1]*sy,z+c[2]*sz,uv[i][0],uv[i][1],f.s*t[0],f.s*t[1],f.s*t[2],1,0);}
 }
-const casts=id=>opaque(id)||id===LEAVES;
+const casts=id=>opaque(id)||isLeaves(id);
+// two crossed quads, visible from both sides; only the top edge sways
+function pushPlant(out,w,tile,x,y,z){
+  const uv=uvs(tile),sky=y>w.top(x,z)?1:.55,cor=[[0,0],[1,0],[1,1],[0,1]];
+  for(const[x1,z1,x2,z2]of[[.15,.15,.85,.85],[.15,.85,.85,.15]])for(const i of[0,1,2,0,2,3,0,2,1,0,3,2]){
+    const[a,t]=cor[i];out.push(x+(a?x2:x1),y+t,z+(a?z2:z1),uv[i][0],uv[i][1],.95,.95,.95,sky,t?1:0);}
+}
 // Block face with per-corner ambient occlusion and soft sky shadow.
 function pushBlockFace(out,w,f,tile,x,y,z,kind){
   const uv=uvs(tile),ax=f.n[0]?0:f.n[1]?1:2,a1=(ax+1)%3,a2=(ax+2)%3,n=[x+f.n[0],y+f.n[1],z+f.n[2]];
@@ -133,10 +139,11 @@ class Renderer{
     for(let y=0;y<CH;y++)for(let z=0;z<CS;z++)for(let x=0;x<CS;x++){
       const id=c.data[(y*CS+z)*CS+x];if(!id)continue;const b=BLOCKS[id];
       if(isWater(id)){pushWater(waterV,world,b.side,x0+x,y,z0+z);continue;}
+      if(isPlant(id)){pushPlant(solidV,world,b.side,x0+x,y,z0+z);continue;}
       for(const f of FACES){
         const n=world.get(x0+x+f.n[0],y+f.n[1],z0+z+f.n[2]);
         if(opaque(n)||(n===id&&id===GLASS))continue;
-        pushBlockFace(solidV,world,f,b[f.k],x0+x,y,z0+z,id===LEAVES?1:0);
+        pushBlockFace(solidV,world,f,b[f.k],x0+x,y,z0+z,isLeaves(id)?1:0);
       }
     }
     this.free(c.mesh);c.mesh={solid:this.buffer(solidV),water:this.buffer(waterV)};c.dirty=false;
