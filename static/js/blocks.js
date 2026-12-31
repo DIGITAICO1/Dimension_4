@@ -7,46 +7,82 @@ const TILE_NAMES=["grass_top","grass_side","dirt","stone","sand","log_side","log
 "table_top","table_side","furnace_top","furnace_side"];
 const ATLAS_N=8;
 
+const TILE=32;
 function makeAtlas(){
-  const cv=document.createElement("canvas");cv.width=cv.height=16*ATLAS_N;
+  const cv=document.createElement("canvas");cv.width=cv.height=TILE*ATLAS_N;
   const g=cv.getContext("2d");
   TILE_NAMES.forEach((name,i)=>{
-    const r=rng(1000+i*77),ox=(i%ATLAS_N)*16,oy=Math.floor(i/ATLAS_N)*16;
-    const px=(x,y,c,a=1)=>{g.clearRect(ox+x,oy+y,1,1);g.fillStyle=`rgba(${c[0]|0},${c[1]|0},${c[2]|0},${a})`;g.fillRect(ox+x,oy+y,1,1);};
-    const noise=(base,amt,a=1)=>{for(let y=0;y<16;y++)for(let x=0;x<16;x++){const d=(r()-.5)*amt;px(x,y,[base[0]+d,base[1]+d,base[2]+d],a);}};
-    const stone=()=>noise([125,125,128],30);
-    const ore=c=>{stone();for(let k=0;k<6;k++){const x=1+(r()*12|0),y=1+(r()*12|0);
-      [[0,0],[1,0],[0,1],[1,1],[2,1]].forEach(([a,b])=>{if(r()<.8)px(x+a,y+b,c.map(v=>v+(r()-.5)*40));});}};
+    const r=rng(1000+i*77),img=g.createImageData(TILE,TILE),d=img.data;
+    const clamp=v=>v<0?0:v>255?255:v;
+    const px=(x,y,c,a=255)=>{x=((x%32)+32)%32;y=((y%32)+32)%32;const k=(y*32+x)*4;d[k]=clamp(c[0]);d[k+1]=clamp(c[1]);d[k+2]=clamp(c[2]);d[k+3]=a;};
+    const shade=(c,f)=>c.map(v=>v*f);
+    const hex=h=>[1,3,5].map(k=>parseInt(h.slice(k,k+2),16));
+    // tileable value noise
+    const lattice=n=>{const t=Array.from({length:n*n},r);return(x,y)=>{const fx=x/32*n,fy=y/32*n,x0=fx|0,y0=fy|0,u=fx-x0,v=fy-y0,
+      at=(i,j)=>t[(j%n)*n+(i%n)],m=(a,b,k)=>a+(b-a)*k*k*(3-2*k);return m(m(at(x0,y0),at(x0+1,y0),u),m(at(x0,y0+1),at(x0+1,y0+1),u),v);};};
+    const each=f=>{for(let y=0;y<32;y++)for(let x=0;x<32;x++)f(x,y);};
+    // layered noise mapped onto a small palette keeps the crisp pixel-art look
+    const ramp=(cols,grain=.35)=>{const p=cols.map(hex),a=lattice(4),b=lattice(8);
+      each((x,y)=>{const v=a(x,y)*.45+b(x,y)*(.55-grain)+r()*grain;px(x,y,p[Math.max(0,Math.min(p.length-1,((v-.2)/.6*p.length)|0))]);});};
+    const pebbles=(n,col,size=2)=>{const c=hex(col);for(let k=0;k<n;k++){const x=r()*32|0,y=r()*32|0,w=size+(r()*2|0);
+      for(let j=0;j<size;j++)for(let q=0;q<w;q++)px(x+q,y+j,shade(c,j===0?1.18:.88));for(let q=0;q<w;q++)px(x+q,y+size,shade(c,.55));}};
+    const dirt=()=>{ramp(["#5e3f28","#70492e","#825636","#946541","#a3734b"]);pebbles(9,"#8f7b68");pebbles(7,"#4d3320",1);};
+    const stone=()=>{ramp(["#6c6e73","#77797e","#818388","#8b8d92","#96989c"],.25);
+      for(let k=0;k<7;k++){let x=r()*32|0,y=r()*32|0;for(let q=0;q<5+r()*6;q++){px(x,y,[92,94,99]);px(x,y+1,[152,154,158]);x++;if(r()<.35)y+=r()<.5?1:-1;}}};
+    const blades=(x0)=>{const p=["#3f7d2c","#4f9635","#5fac3e","#72bf49","#86d057"].map(hex);
+      for(let x=0;x<32;x++){const h=6+(r()*7|0);for(let y=0;y<h;y++)px(x,y,p[y>=h-2?0:1+(r()*4|0)]);px(x,h,[72,48,30]);}};
+    const ore=col=>{stone();const c=hex(col);[[6,6],[21,5],[13,16],[4,23],[22,22]].forEach(([cx,cy])=>{cx+=r()*4-2|0;cy+=r()*4-2|0;const R=3+(r()*2|0);
+      for(let y=-R-1;y<=R+1;y++)for(let x=-R-1;x<=R+1;x++){const m=Math.abs(x)+Math.abs(y*1.2);
+        if(m<=R)px(cx+x,cy+y,shade(c,x+y<-1?1.35:x+y>1?.68:1));else if(m<=R+1.3)px(cx+x,cy+y,[58,58,64]);}
+      px(cx-1,cy-1,[255,255,255]);});};
+    const planks=()=>{const p=["#9a7342","#a67e49","#b28a52","#bd955b"].map(hex);
+      for(let b=0;b<4;b++){const base=p[r()*4|0],seam=r()*32|0,grain=lattice(8);
+        for(let y=0;y<8;y++)for(let x=0;x<32;x++){let f=.92+grain(x*.35,y*4+b*9)*.18+(r()-.5)*.06;if(y===0)f*=1.14;if(y===7)f=.62;if(x===seam)f=.62;if(x===(seam+1)%32&&y<7)f*=1.12;px(x,b*8+y,shade(base,f));}
+        [seam+3,seam+29].forEach(x=>{px(x,b*8+3,[70,52,32]);px(x,b*8+2,[200,170,120]);});}};
+    const bevel=(x0,y0,w,h,c)=>{for(let y=0;y<h;y++)for(let x=0;x<w;x++){let f=.94+r()*.12;if(x===0||y===0)f*=1.25;if(x===w-1||y===h-1)f*=.68;px(x0+x,y0+y,shade(c,f));}};
     switch(name){
-      case"grass_top":noise([92,160,62],45);break;
-      case"grass_side":noise([134,96,62],35);for(let x=0;x<16;x++){const h=3+(r()*3|0);for(let y=0;y<h;y++){const d=(r()-.5)*40;px(x,y,[92+d,160+d,62+d]);}}break;
-      case"dirt":noise([134,96,62],40);break;
+      case"grass_top":ramp(["#4a8a32","#569b39","#62ab41","#6fba49","#7dc752"],.45);
+        for(let k=0;k<45;k++){const x=r()*32|0,y=r()*32|0;px(x,y,[148,214,96]);px(x,y+1,[66,122,44]);}break;
+      case"grass_side":dirt();blades();break;
+      case"dirt":dirt();break;
       case"stone":stone();break;
-      case"sand":noise([218,204,150],25);break;
-      case"log_side":for(let x=0;x<16;x++){const s=(x%4===0?-30:0)+(r()-.5)*20;for(let y=0;y<16;y++){const d=s+(r()-.5)*18;px(x,y,[106+d,80+d,48+d]);}}break;
-      case"log_top":for(let y=0;y<16;y++)for(let x=0;x<16;x++){const m=Math.max(Math.abs(x-7.5),Math.abs(y-7.5));const d=(r()-.5)*14;
-        px(x,y,m>6.5?[96+d,72+d,44+d]:(Math.floor(m)%2?[160+d,126+d,76+d]:[188+d,152+d,96+d]));}break;
-      case"leaves":noise([52,118,44],70);for(let k=0;k<30;k++)px(r()*16|0,r()*16|0,[28,70,26]);break;
-      case"planks":noise([176,138,84],18);for(let x=0;x<16;x++)[3,7,11,15].forEach(y=>px(x,y,[112,84,50]));[[5,0],[12,4],[3,8],[10,12]].forEach(([x,y])=>{for(let k=0;k<3;k++)px(x,y+k,[112,84,50]);});break;
-      case"water":noise([50,100,200],22,.65);break;
-      case"coal":ore([35,35,38]);break;
-      case"copper":ore([205,118,70]);break;
-      case"iron":ore([222,190,160]);break;
-      case"gold":ore([250,212,60]);break;
-      case"emerald":ore([40,205,105]);break;
-      case"amethyst":ore([168,100,220]);break;
-      case"redstone":ore([215,35,35]);break;
-      case"cobble":noise([105,105,108],25);for(let k=0;k<16*16;k++){const x=k%16,y=k/16|0;if((y%5===4)||((x+(y/5|0)*3)%6===0))px(x,y,[68,68,72]);}break;
-      case"snow":noise([238,242,248],14);break;
-      case"snow_side":noise([134,96,62],35);for(let x=0;x<16;x++){const h=4+(r()*3|0);for(let y=0;y<h;y++)px(x,y,[236,240,248]);}break;
-      case"cactus":noise([50,132,58],20);for(let y=0;y<16;y++){[2,7,12].forEach(x=>px(x,y,[34,96,42]));}for(let k=0;k<10;k++)px(r()*16|0,r()*16|0,[220,230,180]);break;
-      case"table_top":noise([176,138,84],18);for(let k=0;k<16;k++){[0,5,10,15].forEach(v=>{px(k,v,[90,62,36]);px(v,k,[90,62,36]);});}break;
-      case"table_side":noise([150,112,68],18);for(let k=0;k<16;k++){px(k,0,[90,62,36]);px(k,3,[90,62,36]);px(0,k,[90,62,36]);px(15,k,[90,62,36]);}for(let y=6;y<13;y++){px(4,y,[190,190,195]);px(11,y,[70,48,28]);}px(3,6,[190,190,195]);px(5,6,[190,190,195]);break;
-      case"furnace_top":noise([110,110,114],18);break;
-      case"furnace_side":noise([115,115,118],22);for(let k=0;k<16;k++){px(k,0,[70,70,74]);px(k,15,[70,70,74]);}for(let y=8;y<14;y++)for(let x=4;x<12;x++)px(x,y,y>11&&x%2?[240,140,40]:[30,28,28]);break;
-      case"bedrock":noise([60,60,62],90);break;
-      case"glass":g.clearRect(ox,oy,16,16);for(let k=0;k<16;k++){px(k,0,[220,240,250]);px(k,15,[220,240,250]);px(0,k,[220,240,250]);px(15,k,[220,240,250]);}for(let k=3;k<7;k++)px(k,9-k,[255,255,255]);break;
+      case"sand":ramp(["#cdb983","#d7c48e","#e0ce99","#e8d8a6","#efe2b4"],.5);
+        for(let y=4;y<32;y+=8)for(let x=0;x<32;x++){const o=y+Math.round(Math.sin(x/32*Math.PI*4)*1.4);px(x,o,[238,225,180]);px(x,o+1,[200,178,124]);}break;
+      case"log_side":{const col=lattice(16);each((x,y)=>{const v=col(x*1,y*.12)*.8+r()*.2,c=hex(["#3f2d19","#553d22","#684b2a","#7a5932","#8c673b"][Math.min(4,v*5|0)]);px(x,y,c);});
+        for(let k=0;k<9;k++){const x=r()*32|0,y=r()*32|0;for(let q=0;q<4+r()*7;q++)px(x,y+q,[42,29,16]);}}break;
+      case"log_top":each((x,y)=>{const m=Math.max(Math.abs(x-15.5),Math.abs(y-15.5)),n=(r()-.5)*14;
+        px(x,y,m>13?shade([86,62,36],.85+r()*.35):((m|0)%4<2?[194+n,158+n,101+n]:[164+n,128+n,77+n]));});break;
+      case"leaves":{ramp(["#1f5219","#2a6a20","#358028","#43972f"],.5);
+        for(let k=0;k<70;k++){const x=r()*32|0,y=r()*32|0,c=hex(["#57ad3a","#69c046","#4a9c33"][r()*3|0]);px(x,y,c);px(x+1,y,c);px(x,y+1,c);px(x+1,y+1,shade(c,.7));px(x+2,y+1,[24,62,20]);}
+        for(let k=0;k<38;k++){const x=r()*32|0,y=r()*32|0;px(x,y,[0,0,0],0);px(x+1,y,[0,0,0],0);px(x,y+1,[0,0,0],0);}}break;
+      case"planks":planks();break;
+      case"water":{const n=lattice(4),m=lattice(8);each((x,y)=>{const v=n(x,y)*.65+m(x,y)*.35;px(x,y,[30+v*40,96+v*70,188+v*55],170);});}break;
+      case"coal":ore("#2e2e34");break;
+      case"copper":ore("#d67a4a");break;
+      case"iron":ore("#e3c0a4");break;
+      case"gold":ore("#fbd33a");break;
+      case"emerald":ore("#24d06c");break;
+      case"amethyst":ore("#ad66e6");break;
+      case"redstone":ore("#e22626");break;
+      case"cobble":{const pts=Array.from({length:14},()=>[r()*32,r()*32,.82+r()*.34]);
+        each((x,y)=>{let a=99,b=99,w=pts[0],dx=0,dy=0;for(const q of pts){let ex=((x-q[0]+48)%32)-16,ey=((y-q[1]+48)%32)-16,m=Math.hypot(ex,ey);
+          if(m<a){b=a;a=m;w=q;dx=ex;dy=ey;}else if(m<b)b=m;}
+          px(x,y,b-a<1.3?[58,59,64]:shade([128,130,136],w[2]*(1-(dx+dy)*.035)+(r()-.5)*.1));});}break;
+      case"snow":ramp(["#dfe8f4","#e8eff8","#f1f6fc","#f9fbff","#ffffff"],.4);break;
+      case"snow_side":{dirt();for(let x=0;x<32;x++){const h=8+Math.round(Math.sin(x/32*Math.PI*6)*2+r()*2);for(let y=0;y<h;y++)px(x,y,y>=h-2?[198,212,232]:shade([244,248,255],.96+r()*.06));px(x,h,[78,56,40]);}}break;
+      case"cactus":each((x,y)=>{const q=x%8;px(x,y,shade([52,138,60],(q===0?.6:q===1?1.25:q<5?1.05:.85)+(r()-.5)*.1));});
+        for(let k=0;k<22;k++){const x=(r()*4|0)*8+1,y=r()*32|0;px(x,y,[236,244,200]);px(x+1,y+1,[30,80,36]);}break;
+      case"bedrock":ramp(["#1c1c20","#38383d","#55555a","#73737a","#909096"],.3);break;
+      case"glass":each((x,y)=>px(x,y,[0,0,0],0));for(let k=0;k<32;k++){[0,1].forEach(o=>{px(k,o,o?[150,190,205]:[232,248,255]);px(o,k,o?[150,190,205]:[232,248,255]);px(k,31-o,[140,180,196]);px(31-o,k,[140,180,196]);});}
+        for(let k=0;k<9;k++){px(6+k,14-k,[255,255,255]);px(7+k,14-k,[255,255,255]);if(k<5){px(18+k,27-k,[225,245,255]);}}break;
+      case"table_top":planks();for(let k=0;k<32;k++)[0,1,10,11,20,21,30,31].forEach(v=>{const c=v%2?[76,50,28]:[122,86,50];px(k,v,c);px(v,k,c);});break;
+      case"table_side":planks();bevel(0,0,32,7,[134,96,56]);bevel(5,11,3,16,[104,72,42]);bevel(2,10,9,6,[190,194,202]);bevel(19,10,10,11,[170,174,182]);bevel(23,21,3,8,[104,72,42]);
+        for(let x=19;x<29;x+=2)px(x,21,[190,194,202]);break;
+      case"furnace_top":stone();bevel(3,3,26,26,[120,122,128]);break;
+      case"furnace_side":stone();bevel(0,0,32,7,[128,130,136]);bevel(6,15,20,13,[70,72,78]);
+        for(let y=18;y<27;y++)for(let x=8;x<24;x++){const f=y-18+r()*5;px(x,y,x%5===0?[60,60,66]:f>9?[255,224,90]:f>6?[240,130,36]:f>4?[150,50,24]:[24,20,22]);}break;
     }
+    g.putImageData(img,(i%ATLAS_N)*TILE,Math.floor(i/ATLAS_N)*TILE);
   });
   return cv;
 }
@@ -78,5 +114,9 @@ def(BEDROCK,"Bedrock",["bedrock"],Infinity);
 def(GLASS,"Glass",["glass"],.4);
 def(TABLE,"Crafting Table",["table_top","table_side","planks"],1.5);
 def(FURNACE,"Furnace",["furnace_top","furnace_side","furnace_top"],2.5);
-const opaque=id=>id!==AIR&&id!==WATER&&id!==GLASS&&id!==LEAVES;
-const solid=id=>id!==AIR&&id!==WATER;
+const opaque=id=>id!==AIR&&!(id===8||(id>=30&&id<=37))&&id!==GLASS&&id!==LEAVES;
+// 8 is a water source, 30..36 flowing levels 1..7, 37 falling water
+const FALLING=37;
+for(let id=30;id<=FALLING;id++)def(id,"Water",["water"],Infinity);
+const isWater=id=>id===WATER||(id>=30&&id<=FALLING);
+const solid=id=>id!==AIR&&!isWater(id);

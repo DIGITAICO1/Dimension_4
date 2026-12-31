@@ -12,7 +12,7 @@ const atlas=makeAtlas(),R=new Renderer($("game"),atlas);
 const icons=makeIcons(atlas);
 let world,player,inv,selected=0,held=null,state="menu",playing=false,view=0,walkTime=0,rebinding=null;
 let mode="survival",difficulty=2,furnaces={},clock=0,eating=0,exhaustion=0,regen=0,air=10,hurt=0,fallTop=null,grid=[],openFurnace=null;
-let breaking=null,mouse={left:false,right:false},placeTimer=0,lastForward=0,doubleSprint=false,saveTimer=0;
+let waterTimer=0,breaking=null,mouse={left:false,right:false},placeTimer=0,lastForward=0,doubleSprint=false,saveTimer=0;
 const down={};
 
 /* ---------- world and saving ---------- */
@@ -23,7 +23,8 @@ function startWorld(data){
   inv=data.inv||Array(36).fill(null);selected=data.selected||0;held=null;
   if(data.player)player=data.player;
   else{let x=0,z=0;while((world.height(x,z)<=SEA+1||!/Plains|Forest/.test(world.biome(x,z)))&&x<8000)x+=8;
-    let y=CH-1;while(y>0&&!solid(world.get(x,y,z)))y--;
+    // start on the ground, never in a tree top
+    let y=world.height(x,z);while(y<CH-2&&(solid(world.get(x,y+1,z))||solid(world.get(x,y+2,z))))y++;
     player={x:x+.5,y:y+1.01,z:z+.5,vy:0,yaw:0,pitch:-.2};}
   player.hp??=20;player.food??=20;player.spawn??=[player.x,player.y,player.z];
   mode=data.mode||"survival";difficulty=data.difficulty??2;furnaces=data.furnaces||{};clock=data.clock||0;
@@ -213,7 +214,7 @@ function survive(dt,sprinting){
       else if(p.food===0&&p.hp>[0,10,1,0][difficulty])damage(1);}
   }
   const head=world.get(Math.floor(p.x),Math.floor(p.y+1.6),Math.floor(p.z));
-  if(head===WATER){air-=dt;if(air<=0){air=1;damage(2);}}else air=10;
+  if(isWater(head)){air-=dt;if(air<=0){air=1;damage(2);}}else air=10;
   $("air").textContent=air<10?"Air "+Math.ceil(air):"";
   if((hurt-=dt)<=-.5&&touches(CACTUS)){hurt=0;damage(1);}
   if(p.hp+":"+p.food!==before)drawStats();
@@ -262,12 +263,20 @@ function touches(id){const p=player,r=HW+.05;
   for(let x=Math.floor(p.x-r);x<=Math.floor(p.x+r);x++)for(let y=Math.floor(p.y-.05);y<=Math.floor(p.y+1.8);y++)
   for(let z=Math.floor(p.z-r);z<=Math.floor(p.z+r);z++)if(world.get(x,y,z)===id)return true;
   return false;}
+// flowing water pushes the player towards lower levels
+function current(){
+  const x=Math.floor(player.x),y=Math.floor(player.y+.4),z=Math.floor(player.z),lv=id=>id===WATER?0:id===FALLING?0:id-29,me=world.get(x,y,z);
+  if(!isWater(me)||me===WATER)return[0,0];
+  let fx=0,fz=0;
+  for(const[a,c]of[[1,0],[-1,0],[0,1],[0,-1]]){const n=world.get(x+a,y,z+c);if(!isWater(n)&&n!==AIR)continue;const d=(n===AIR?8:lv(n))-lv(me);fx+=a*d;fz+=c*d;}
+  const m=Math.hypot(fx,fz)||1;return[fx/m*1.4,fz/m*1.4];
+}
 const onGround=()=>collides(player.x,player.y-.05,player.z);
 function update(dt){
   const K=opts.keys,p=player,sneak=!!down[K.sneak];
   const f=(down[K.forward]?1:0)-(down[K.back]?1:0),s=(down[K.right]?1:0)-(down[K.left]?1:0);
   const sprint=!sneak&&f>0&&(down[K.sprint]||doubleSprint)&&(p.food>6||difficulty===0);
-  const inWater=world.get(Math.floor(p.x),Math.floor(p.y+.4),Math.floor(p.z))===WATER;
+  const inWater=isWater(world.get(Math.floor(p.x),Math.floor(p.y+.4),Math.floor(p.z)));
   let speed=sneak?1.4:sprint?5.8:4.3;if(inWater)speed*=.6;
   const len=Math.hypot(f,s)||1,sin=Math.sin(p.yaw),cos=Math.cos(p.yaw);
   const dx=(-sin*f+cos*s)/len*speed*dt,dz=(-cos*f-sin*s)/len*speed*dt;
@@ -276,7 +285,12 @@ function update(dt){
   const safe=(x,z)=>!sneak||!grounded||collides(x,p.y-.6,z);
   if(dx&&!collides(p.x+dx,p.y,p.z)&&safe(p.x+dx,p.z))p.x+=dx;
   if(dz&&!collides(p.x,p.y,p.z+dz)&&safe(p.x,p.z+dz))p.z+=dz;
-  if(inWater){p.vy=Math.max(p.vy-10*dt,-3);if(down[K.jump])p.vy=4;}
+  if(inWater){
+    const target=down[K.jump]?3.6:sneak?-3.6:-1.6;p.vy+=(target-p.vy)*Math.min(1,dt*6);
+    // hop out when swimming against a bank
+    if(down[K.jump]&&(f||s)&&(collides(p.x+dx*4,p.y,p.z+dz*4))&&!collides(p.x+dx*4,p.y+1.1,p.z+dz*4))p.vy=7;
+    const[cx,cz]=current();
+    if(cx&&!collides(p.x+cx*dt,p.y,p.z))p.x+=cx*dt;if(cz&&!collides(p.x,p.y,p.z+cz*dt))p.z+=cz*dt;}
   else{if(down[K.jump]&&grounded&&p.vy<=0){p.vy=8.4;exhaustion+=sprint?.2:.05;}p.vy=Math.max(p.vy-28*dt,-50);}
   const ny=p.y+p.vy*dt;
   if(!collides(p.x,ny,p.z))p.y=ny;
@@ -292,18 +306,27 @@ function update(dt){
 }
 function eyePos(){return[player.x,player.y+(down[opts.keys.sneak]?1.35:1.62),player.z];}
 function lookDir(){const cp=Math.cos(player.pitch);return[-Math.sin(player.yaw)*cp,Math.sin(player.pitch),-Math.cos(player.yaw)*cp];}
-function raycast(max=5){
+function raycast(max=5,fluids=false){
   const o=eyePos(),d=lookDir();let prev=null;
   for(let t=0;t<max;t+=.02){
     const c=o.map((v,i)=>Math.floor(v+d[i]*t)),id=world.get(...c);
-    if(id&&id!==WATER)return{pos:c,prev,id};
+    if(id&&(!isWater(id)||(fluids&&id===WATER)))return{pos:c,prev,id};
     prev=c;
   }
   return null;
 }
 function wear(){const s=inv[selected];if(s&&s.d!==undefined&&--s.d<=0)inv[selected]=null;if(s&&s.d!==undefined)drawSlots();}
-function use(){ // open a block the player is looking at
-  const hit=raycast();if(!hit||down[opts.keys.sneak])return;
+function useBucket(){
+  const s=inv[selected],full=s?.id===WATER_BUCKET;if(s?.id!==BUCKET&&!full)return false;
+  const hit=raycast(5,!full);if(!hit)return false;
+  if(full){const[x,y,z]=hit.prev||hit.pos;if(solid(world.get(x,y,z)))return false;world.set(x,y,z,WATER);inv[selected]={id:BUCKET,n:1};}
+  else{if(hit.id!==WATER)return false;world.set(...hit.pos,AIR);
+    if(s.n===1)inv[selected]={id:WATER_BUCKET,n:1};else{s.n--;give(WATER_BUCKET);}}
+  drawSlots();return true;
+}
+function use(){ // use the held bucket or open a block the player is looking at
+  const hit=raycast();
+  if(!(hit&&(hit.id===TABLE||hit.id===FURNACE)&&!down[opts.keys.sneak])){if(useBucket())mouse.right=false;return;}
   if(hit.id===TABLE){mouse.right=false;openScreen("table");}
   else if(hit.id===FURNACE){mouse.right=false;openScreen("furnace",hit.pos.join());}
 }
@@ -345,7 +368,7 @@ function interact(dt){
 function character(out){
   const p=player,sin=Math.sin(p.yaw),cos=Math.cos(p.yaw),tile=T("snow"),swing=Math.sin(walkTime)*.6;
   const box=(x,y,z,w,h,d,color,pivot,ang=0)=>{for(const f of FACES){const v=[];pushFace(v,f,tile,x,y,z,w,h,d,color);
-    for(let i=0;i<v.length;i+=8){let lx=v[i],ly=v[i+1],lz=v[i+2];
+    for(let i=0;i<v.length;i+=STRIDE){let lx=v[i],ly=v[i+1],lz=v[i+2];
       if(ang){const ry=ly-pivot,c=Math.cos(ang),s=Math.sin(ang);ly=pivot+ry*c-lz*s;lz=ry*s+lz*c;}
       v[i]=p.x+lx*cos+lz*sin;v[i+1]=p.y+ly;v[i+2]=p.z-lx*sin+lz*cos;}
     out.push(...v);}};
@@ -371,7 +394,7 @@ function render(){
   const pc=[Math.floor(player.x/CS),Math.floor(player.z/CS)],D=opts.dist,list=[];
   for(let dx=-D;dx<=D;dx++)for(let dz=-D;dz<=D;dz++)if(dx*dx+dz*dz<=D*D+1)list.push([pc[0]+dx,pc[1]+dz,dx*dx+dz*dz]);
   list.sort((a,b)=>a[2]-b[2]);
-  let budget=2;const visible=[];
+  let budget=3;const visible=[];
   for(const[cx,cz]of list){const c=world.chunk(cx,cz);if(c.dirty&&budget>0){R.buildChunk(world,c);budget--;}if(c.mesh)visible.push(c);}
   for(const c of world.chunks.values())if(Math.abs(c.cx-pc[0])>D+2||Math.abs(c.cz-pc[1])>D+2){R.free(c.mesh);world.chunks.delete(c.cx+","+c.cz);}
   let eye=eyePos(),yaw=player.yaw,pitch=player.pitch;
@@ -382,21 +405,21 @@ function render(){
     eye=eye.map((v,i)=>v+back[i]*t);
   }
   // 10 minute day
-  const sun=playing?Math.max(0,Math.min(1,.5+Math.cos(clock/600*Math.PI*2-.6)*1.3)):1;
-  R.sky=[.55,.74,.98].map((v,i)=>[.03,.04,.1][i]+(v-[.03,.04,.1][i])*sun);R.light=.35+.65*sun;
+  const ang=playing?clock/600*Math.PI*2+.55:1;
+  R.environment(ang,performance.now()/1000,isWater(world.get(...eye.map(Math.floor))));
   R.begin(eye,yaw,pitch,D*CS);
   for(const c of visible)R.draw(c.mesh.solid);
   if(view){const v=[];character(v);R.gl.disable(R.gl.CULL_FACE);R.drawDynamic(v);R.gl.enable(R.gl.CULL_FACE);}
   if(state==="play"){const h=raycast();if(h){R.gl.disable(R.gl.CULL_FACE);R.drawDynamic(outline(h.pos));R.gl.enable(R.gl.CULL_FACE);}}
   R.blend(true);for(const c of visible)R.draw(c.mesh.water);R.blend(false);
-  $("water").style.display=world.get(...eye.map(Math.floor))===WATER?"block":"none";
+  $("water").style.display=isWater(world.get(...eye.map(Math.floor)))?"block":"none";
   $("info").textContent=`XYZ ${player.x.toFixed(1)} ${player.y.toFixed(1)} ${player.z.toFixed(1)}\n${world.biome(Math.floor(player.x),Math.floor(player.z))}`;
 }
 let last=performance.now();
 function loop(now){
   const dt=Math.min(.05,(now-last)/1000);last=now;
   if(playing){
-    if(state==="play"||state==="inventory"){clock+=dt;update(dt);tickFurnaces(dt);if((saveTimer+=dt)>5){saveTimer=0;save();}}
+    if(state==="play"||state==="inventory"){clock+=dt;update(dt);tickFurnaces(dt);if((waterTimer+=dt)>.25){waterTimer=0;world.flowStep();}if((saveTimer+=dt)>5){saveTimer=0;save();}}
     render();
   }
   requestAnimationFrame(loop);

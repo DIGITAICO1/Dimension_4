@@ -1,7 +1,7 @@
 "use strict";
 // Non-block items, recipes, mining rules and original 8x8 pixel icons.
 const STICK=101,COAL_ITEM=102,RAW_COPPER=103,RAW_IRON=104,RAW_GOLD=105,COPPER_INGOT=106,IRON_INGOT=107,GOLD_INGOT=108,
-  EMERALD_GEM=109,AMETHYST_GEM=110,REDSTONE_DUST=111,APPLE=112,GOLDEN_APPLE=113;
+  EMERALD_GEM=109,AMETHYST_GEM=110,REDSTONE_DUST=111,APPLE=112,GOLDEN_APPLE=113,BUCKET=114,WATER_BUCKET=115;
 const SHAPES={
   stick:["......##",".....##.","....##..","...##...","..##....",".##.....","##......","#......."],
   lump:["........","..###...",".#####..",".######.","########",".######.","..####..","........"],
@@ -13,13 +13,25 @@ const SHAPES={
   axe:["...##...","..####..",".#####..",".###s#..","...s##..","..s.....",".s......","s......."],
   shovel:[".....##.","....####","....####",".....##.","....s...","...s....","..s.....",".s......"],
   sword:["......##",".....###","....###.","...###..","#.###...",".##.....",".s#.....","s..#...."],
+  bucket:["........","#......#","########","#wwwwww#",".#....#.",".#....#.","..####..","........"],
   heart:[".##.##..","#######.","#######.","#######.",".#####..","..###...","...#....","........"],
   meat:["....###.","...#####","..######","..#####.","...###..","..s.....","ss......",".s......"]
 };
+// 8x8 shapes are smoothed to 16x16 (Scale2x), then shaded and outlined.
 function pixelIcon(shape,color,half){
-  const c=document.createElement("canvas");c.width=c.height=8;const g=c.getContext("2d");
-  SHAPES[shape].forEach((row,y)=>[...row].forEach((ch,x)=>{if(ch===".")return;
-    g.fillStyle=ch==="s"?"#7a5530":(half&&x>3?"#444":color);g.fillRect(x,y,1,1);}));
+  const src=SHAPES[shape],at=(x,y)=>src[y]?.[x]||".",big=Array.from({length:16},()=>Array(16).fill("."));
+  for(let y=0;y<8;y++)for(let x=0;x<8;x++){const P=at(x,y),A=at(x,y-1),B=at(x+1,y),C=at(x-1,y),D=at(x,y+1);
+    big[2*y][2*x]=C===A&&C!==D&&A!==B?A:P;big[2*y][2*x+1]=A===B&&A!==C&&B!==D?B:P;
+    big[2*y+1][2*x]=D===C&&D!==B&&C!==A?C:P;big[2*y+1][2*x+1]=B===D&&B!==A&&D!==C?D:P;}
+  const c=document.createElement("canvas");c.width=c.height=18;const g=c.getContext("2d");
+  const full=(x,y)=>big[y]?.[x]&&big[y][x]!==".";
+  for(let y=-1;y<17;y++)for(let x=-1;x<17;x++){
+    if(!full(x,y)){if(full(x-1,y)||full(x+1,y)||full(x,y-1)||full(x,y+1)){g.fillStyle="#1b1414";g.fillRect(x+1,y+1,1,1);}continue;}
+    const ch=big[y][x],base=ch==="s"?"#8a6236":ch==="w"?"#3f86e0":(half&&x>7?"#444444":color);
+    const light=!full(x,y-1)||!full(x-1,y)?1.3:!full(x,y+1)||!full(x+1,y)?.68:1;
+    g.fillStyle="rgb("+[1,3,5].map(k=>{const h=base.length===4?base[(k+1)/2]+base[(k+1)/2]:base.slice(k,k+2);return Math.min(255,parseInt(h,16)*light);}).join()+")";
+    g.fillRect(x+1,y+1,1,1);
+  }
   return c.toDataURL();
 }
 const ITEMS={};
@@ -45,6 +57,9 @@ const RECIPES=[];
 function recipe(out,n,rows,key){
   const w=rows[0].length;RECIPES.push({out,n,w,h:rows.length,cells:rows.join("").split("").map(c=>c===" "?0:key[c])});
 }
+item(BUCKET,"Bucket","bucket","#d5d5dc",{stack:16});
+item(WATER_BUCKET,"Water Bucket","bucket","#d5d5dc",{stack:1});
+recipe(BUCKET,1,["I I"," I "],{I:IRON_INGOT});
 recipe(PLANKS,4,["L"],{L:LOG});
 recipe(STICK,4,["P","P"],{P:PLANKS});
 recipe(TABLE,1,["PP","PP"],{P:PLANKS});
@@ -75,13 +90,14 @@ function breakTime(block,held){
   if(t?.kind&&TOOL_FOR[t.kind]?.includes(block))return base/t.speed;
   return NEEDS[block]?base*2.5:base;
 }
-const maxStack=id=>ITEMS[id]?.dur?1:64;
+const maxStack=id=>ITEMS[id]?.dur?1:ITEMS[id]?.stack||64;
 const itemName=id=>(BLOCKS[id]||ITEMS[id])?.name||"?";
 function makeIcons(atlas){
   const out={};
-  for(const b of BLOCKS)if(b){const c=document.createElement("canvas");c.width=c.height=16;
-    c.getContext("2d").drawImage(atlas,(b.side%ATLAS_N)*16,Math.floor(b.side/ATLAS_N)*16,16,16,0,0,16,16);out[b.id]=c.toDataURL();}
+  for(const b of BLOCKS)if(b){const c=document.createElement("canvas");c.width=c.height=TILE;
+    c.getContext("2d").drawImage(atlas,(b.side%ATLAS_N)*TILE,Math.floor(b.side/ATLAS_N)*TILE,TILE,TILE,0,0,TILE,TILE);out[b.id]=c.toDataURL();}
   for(const i of Object.values(ITEMS))out[i.id]=pixelIcon(i.shape,i.color);
+  SHAPES.empty=SHAPES.bucket.map(r=>r.replace(/w/g,"."));out[BUCKET]=pixelIcon("empty",ITEMS[BUCKET].color);
   return out;
 }
 const HUD={heart:pixelIcon("heart","#e32626"),heartHalf:pixelIcon("heart","#e32626",true),heartEmpty:pixelIcon("heart","#444"),

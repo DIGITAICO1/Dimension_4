@@ -1,7 +1,7 @@
 "use strict";
 const CS=16,CH=80,SEA=30;
 class World{
-  constructor(seed,changes={}){this.seed=seed>>>0;this.changes=changes;this.chunks=new Map();}
+  constructor(seed,changes={}){this.seed=seed>>>0;this.changes=changes;this.chunks=new Map();this.tops=new Map();this.flow=new Set();}
   hash(x,y,z){let h=this.seed^Math.imul(x|0,374761393)^Math.imul(y|0,1103515245)^Math.imul(z|0,668265263);
     h=Math.imul(h^(h>>>13),1274126177);return((h^(h>>>16))>>>0)/4294967296;}
   noise(x,z,s,salt){x/=s;z/=s;const xi=Math.floor(x),zi=Math.floor(z),f=t=>t*t*(3-2*t),u=f(x-xi),v=f(z-zi),
@@ -50,7 +50,30 @@ class World{
   get(x,y,z){if(y<0)return BEDROCK;if(y>=CH)return AIR;const cx=Math.floor(x/CS),cz=Math.floor(z/CS);
     return this.chunk(cx,cz).data[(y*CS+(z-cz*CS))*CS+(x-cx*CS)];}
   set(x,y,z,id){if(y<0||y>=CH)return;const cx=Math.floor(x/CS),cz=Math.floor(z/CS),lx=x-cx*CS,lz=z-cz*CS,i=(y*CS+lz)*CS+lx,k=cx+","+cz;
-    this.chunk(cx,cz).data[i]=id;(this.changes[k]||(this.changes[k]={}))[i]=id;this.chunk(cx,cz).dirty=true;
-    if(lx===0)this.chunk(cx-1,cz).dirty=true;if(lx===CS-1)this.chunk(cx+1,cz).dirty=true;
-    if(lz===0)this.chunk(cx,cz-1).dirty=true;if(lz===CS-1)this.chunk(cx,cz+1).dirty=true;}
+    this.chunk(cx,cz).data[i]=id;(this.changes[k]||(this.changes[k]={}))[i]=id;this.tops.delete(x+","+z);
+    // neighbours too, because shading reaches across chunk borders
+    for(const dx of[0,lx===0?-1:lx===CS-1?1:0])for(const dz of[0,lz===0?-1:lz===CS-1?1:0])this.chunk(cx+dx,cz+dz).dirty=true;
+    for(const[a,b,c]of[[0,0,0],[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]])this.flow.add((x+a)+","+(y+b)+","+(z+c));}
+  // highest block that casts a shadow in this column
+  top(x,z){const k=x+","+z;let t=this.tops.get(k);if(t===undefined){t=CH-1;while(t>0){const id=this.get(x,t,z);if(opaque(id)||id===LEAVES)break;t--;}this.tops.set(k,t);}return t;}
+  // Minecraft-like water: falls first, spreads 7 blocks, two sources make a new source.
+  flowStep(){
+    const todo=[...this.flow].slice(0,600),changes=[];
+    for(const key of todo){this.flow.delete(key);
+      const[x,y,z]=key.split(",").map(Number),id=this.get(x,y,z);
+      if(id===WATER||(id!==AIR&&!isWater(id))||y<1||y>=CH)continue;
+      let next=AIR,sources=0,best=8;
+      const above=isWater(this.get(x,y+1,z));
+      for(const[a,c]of[[1,0],[-1,0],[0,1],[0,-1]]){const n=this.get(x+a,y,z+c);if(!isWater(n))continue;
+        if(n===WATER)sources++;
+        const under=this.get(x+a,y-1,z+c);
+        if(n===WATER||solid(under)||under===WATER)best=Math.min(best,n===WATER||n===FALLING?0:n-29);}
+      const under=this.get(x,y-1,z);
+      if(sources>=2&&(solid(under)||under===WATER))next=WATER;
+      else if(above)next=FALLING;
+      else if(best<7)next=30+best;
+      if(next!==id)changes.push([x,y,z,next]);
+    }
+    for(const c of changes)this.set(...c);
+  }
 }
