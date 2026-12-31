@@ -8,7 +8,7 @@ const TILE_NAMES=["grass_top","grass_side","dirt","stone","sand","log_side","log
 "tall_grass","dandelion","poppy","cornflower","daisy","tulip",
 "birch_side","birch_top","birch_leaves","birch_planks","spruce_side","spruce_top","spruce_leaves","spruce_planks",
 "cherry_side","cherry_top","cherry_leaves","cherry_planks",
-"crack0","crack1","crack2","crack3"];
+"crack0","crack1","crack2","crack3","wool","bed_top","bed_side"];
 const ATLAS_N=8;
 
 const TILE=32;
@@ -74,6 +74,9 @@ function makeAtlas(){
       case"planks":planks();break;
       case"crack0":case"crack1":case"crack2":case"crack3":{clear();const stage=+name[5],cr=rng(55);
         for(let k=0;k<9;k++){let x=15,y=15,dx=cr()*2-1,dy=cr()*2-1;for(let q=0;q<4+stage*4;q++){px(x|0,y|0,[20,18,18]);x+=dx+(cr()-.5);y+=dy+(cr()-.5);}}}break;
+      case"wool":ramp(["#d8d8d4","#e2e2de","#ebebe7","#f4f4f0"],.3);break;
+      case"bed_top":ramp(["#9c2424","#ac2c2c","#bc3434"],.3);bevel(2,2,28,9,[240,240,236]);break;
+      case"bed_side":planks();bevel(0,14,32,10,[172,44,44]);bevel(0,14,9,6,[236,236,232]);break;
       case"tall_grass":clear();for(let k=0;k<17;k++){let x=2+(r()*27|0);const h=10+(r()*18|0),lean=r()<.5?-1:1,c=hex(["#4f9635","#62ab41","#76c24c"][r()*3|0]);
         for(let q=0;q<h;q++){const y=31-q;px(x,y,shade(c,.7+q/h*.5));if(q<h*.6)px(x+1,y,shade(c,.62+q/h*.4));if(q>h*.55&&q%4===0)x+=lean;}}break;
       case"dandelion":flower("#ffd92e","#f5a500","round");break;
@@ -151,7 +154,7 @@ def(BEDROCK,"Bedrock",["bedrock"],Infinity);
 def(GLASS,"Glass",["glass"],.4);
 def(TABLE,"Crafting Table",["table_top","table_side","planks"],1.5);
 def(FURNACE,"Furnace",["furnace_top","furnace_side","furnace_top"],2.5);
-const opaque=id=>id!==AIR&&id!==undefined&&!(id===8||(id>=30&&id<=37))&&id!==GLASS&&!isPlant(id)&&!isLeaves(id);
+const opaque=id=>id!==AIR&&id!==undefined&&!(id===8||(id>=30&&id<=37))&&id!==GLASS&&!isPlant(id)&&!isLeaves(id)&&id!==51;
 const TALL_GRASS=23,DANDELION=24,POPPY=25,CORNFLOWER=26,DAISY=27,TULIP=28;
 [[TALL_GRASS,"Grass","tall_grass"],[DANDELION,"Dandelion","dandelion"],[POPPY,"Poppy","poppy"],[CORNFLOWER,"Cornflower","cornflower"],
  [DAISY,"Daisy","daisy"],[TULIP,"Pink Tulip","tulip"]].forEach(([id,n,t])=>def(id,n,[t],.05));
@@ -161,6 +164,9 @@ const BIRCH_LOG=40,BIRCH_LEAVES=41,BIRCH_PLANKS=42,SPRUCE_LOG=43,SPRUCE_LEAVES=4
   def(id,n+" Log",[t+"_top",t+"_side",t+"_top"],1.5);def(id+1,n+" Leaves",[t+"_leaves"],.3);def(id+2,n+" Planks",[t+"_planks"],1.2);});
 const LOGS=[LOG,BIRCH_LOG,SPRUCE_LOG,CHERRY_LOG],PLANK_TYPES=[PLANKS,BIRCH_PLANKS,SPRUCE_PLANKS,CHERRY_PLANKS],LEAF_TYPES=[LEAVES,BIRCH_LEAVES,SPRUCE_LEAVES,CHERRY_LEAVES];
 const isLeaves=id=>LEAF_TYPES.includes(id);
+const WOOL=50,BED=51;
+def(WOOL,"Wool",["wool"],.8);
+def(BED,"Bed",["bed_top","bed_side","planks"],.4);
 // 8 is a water source, 30..36 flowing levels 1..7, 37 falling water
 const FALLING=37;
 for(let id=30;id<=FALLING;id++)def(id,"Water",["water"],Infinity);

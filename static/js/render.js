@@ -140,6 +140,7 @@ class Renderer{
       const id=c.data[(y*CS+z)*CS+x];if(!id)continue;const b=BLOCKS[id];
       if(isWater(id)){pushWater(waterV,world,b.side,x0+x,y,z0+z);continue;}
       if(isPlant(id)){pushPlant(solidV,world,b.side,x0+x,y,z0+z);continue;}
+      if(id===BED){const h=.56;for(const f of FACES){const v=[];pushFace(v,f,b[f.k],x0+x,y,z0+z,1,h,1);for(let i=8;i<v.length;i+=STRIDE)v[i]=y>=world.top(x0+x,z0+z)?1:.55;solidV.push(...v);}continue;}
       for(const f of FACES){
         const n=world.get(x0+x+f.n[0],y+f.n[1],z0+z+f.n[2]);
         if(opaque(n)||(n===id&&id===GLASS))continue;

@@ -1,7 +1,8 @@
 "use strict";
 // Non-block items, recipes, mining rules and original 8x8 pixel icons.
 const STICK=101,COAL_ITEM=102,RAW_COPPER=103,RAW_IRON=104,RAW_GOLD=105,COPPER_INGOT=106,IRON_INGOT=107,GOLD_INGOT=108,
-  EMERALD_GEM=109,AMETHYST_GEM=110,REDSTONE_DUST=111,APPLE=112,GOLDEN_APPLE=113,BUCKET=114,WATER_BUCKET=115;
+  EMERALD_GEM=109,AMETHYST_GEM=110,REDSTONE_DUST=111,APPLE=112,GOLDEN_APPLE=113,BUCKET=114,WATER_BUCKET=115,RAW_BEEF=160,STEAK=161,RAW_PORK=162,COOKED_PORK=163,RAW_MUTTON=164,COOKED_MUTTON=165,
+  RAW_CHICKEN=166,COOKED_CHICKEN=167,LEATHER=168,FEATHER=169,BONE=170,STRING=171,GUNPOWDER=172,ROTTEN_FLESH=173,ARROW=174,BOW=175;
 const SHAPES={
   stick:["......##",".....##.","....##..","...##...","..##....",".##.....","##......","#......."],
   lump:["........","..###...",".#####..",".######.","########",".######.","..####..","........"],
@@ -14,6 +15,15 @@ const SHAPES={
   shovel:[".....##.","....####","....####",".....##.","....s...","...s....","..s.....",".s......"],
   sword:["......##",".....###","....###.","...###..","#.###...",".##.....",".s#.....","s..#...."],
   bucket:["........","#......#","########","#wwwwww#",".#....#.",".#....#.","..####..","........"],
+  feather:["......##",".....###","....###.","...###..","..###...",".s##....",".s......","s......."],
+  bone:[".....##.",".....###","....###.","...##...","..##....",".###....","###.....",".##....."],
+  string:["##......","..#.....","..#.....","...##...",".....#..",".....#..","......##","........"],
+  arrow:[".....###","......##",".....s.#","....s...","...s....","#.s.....",".#......","..#....."],
+  bow:["..ssss..",".s...#..","s...#...","s..#....","s.#.....","s#......",".#......","........"],
+  helmet:["........","..####..",".######.",".##..##.",".#....#.","........","........","........"],
+  chestplate:[".##..##.","###..###","########",".######.",".######.",".######.",".######.","........"],
+  leggings:[".######.",".######.",".##..##.",".##..##.",".##..##.",".##..##.",".##..##.","........"],
+  boots:["........","........",".##..##.",".##..##.",".##..##.","###..###","###..###","........"],
   heart:[".##.##..","#######.","#######.","#######.",".#####..","..###...","...#....","........"],
   meat:["....###.","...#####","..######","..#####.","...###..","..s.....","ss......",".s......"]
 };
@@ -60,6 +70,22 @@ function recipe(out,n,rows,key){
 }
 item(BUCKET,"Bucket","bucket","#d5d5dc",{stack:16});
 item(WATER_BUCKET,"Water Bucket","bucket","#d5d5dc",{stack:1});
+[[RAW_BEEF,"Raw Beef","#c8524c",2],[STEAK,"Steak","#7a4428",8],[RAW_PORK,"Raw Porkchop","#e89090",2],[COOKED_PORK,"Cooked Porkchop","#b87838",8],
+ [RAW_MUTTON,"Raw Mutton","#c04858",2],[COOKED_MUTTON,"Cooked Mutton","#8a5030",6],[RAW_CHICKEN,"Raw Chicken","#e8c0a8",2],[COOKED_CHICKEN,"Cooked Chicken","#c88c48",6]]
+ .forEach(([id,n,c,food])=>item(id,n,"meat",c,{food}));
+item(ROTTEN_FLESH,"Rotten Flesh","meat","#7a8a3a",{food:3});
+item(LEATHER,"Leather","ingot","#a8602c");item(FEATHER,"Feather","feather","#f4f4f4");item(BONE,"Bone","bone","#e6e2d2");
+item(STRING,"String","string","#eeeeee");item(GUNPOWDER,"Gunpowder","dust","#777777");item(ARROW,"Arrow","arrow","#c8c8cc");
+item(BOW,"Bow","bow","#eeeeee",{dur:384});
+recipe(ARROW,4,["C","S","F"],{C:COBBLE,S:STICK,F:FEATHER});
+recipe(BOW,1,[" SW","S W"," SW"],{S:STICK,W:STRING});
+recipe(WOOL,1,["SS","SS"],{S:STRING});
+recipe(BED,1,["WWW","PPP"],{W:WOOL,P:PLANKS});
+// armor: ids 180+ ; slot 0 helmet, 1 chestplate, 2 leggings, 3 boots
+[["Copper",COPPER_INGOT,"#e0855a",[1,4,3,2],130],["Iron",IRON_INGOT,"#e8e8ee",[2,6,5,2],220]].forEach(([label,mat,color,points,dur],m)=>{
+  [["helmet","Helmet",["MMM","M M"]],["chestplate","Chestplate",["M M","MMM","MMM"]],["leggings","Leggings",["MMM","M M","M M"]],["boots","Boots",["M M","M M"]]]
+  .forEach(([shape,word,rows],slot)=>{const id=180+m*4+slot;item(id,label+" "+word,shape,color,{armorSlot:slot,points:points[slot],dur});recipe(id,1,rows,{M:mat});});
+});
 recipe(BUCKET,1,["I I"," I "],{I:IRON_INGOT});
 LOGS.forEach((log,k)=>recipe(PLANK_TYPES[k],4,["L"],{L:log}));
 recipe(STICK,4,["P","P"],{P:PLANKS});
@@ -68,7 +94,7 @@ recipe(FURNACE,1,["CCC","C C","CCC"],{C:COBBLE});
 recipe(GOLDEN_APPLE,1,["GGG","GAG","GGG"],{G:GOLD_INGOT,A:APPLE});
 MATERIALS.forEach(([label,mat,tier,speed,dur,color],m)=>{
   [["pickaxe","Pickaxe",["MMM"," S "," S "]],["axe","Axe",["MM","MS"," S"]],["shovel","Shovel",["M","S","S"]],["sword","Sword",["M","M","S"]]]
-  .forEach(([kind,word,rows],k)=>{const id=120+m*4+k;item(id,label+" "+word,kind,color,{kind,tier,speed,dur});recipe(id,1,rows,{M:mat,S:STICK});});
+  .forEach(([kind,word,rows],k)=>{const id=120+m*4+k;item(id,label+" "+word,kind,color,{kind,tier,speed,dur,damage:{sword:3,axe:2,pickaxe:1,shovel:1}[kind]+[1,2,2,3][m]});recipe(id,1,rows,{M:mat,S:STICK});});
 });
 
 // Grid matching ignores where the shape sits in the grid; mirrored shapes also match.
@@ -82,7 +108,7 @@ function findRecipe(ids,size){
   return RECIPES.find(r=>r.w===w&&r.h===h&&[false,true].some(flip=>
     r.cells.every((c,i)=>ids[(y0+(i/w|0))*size+x0+(flip?w-1-i%w:i%w)]===c)))||null;
 }
-const SMELT={[RAW_COPPER]:COPPER_INGOT,[RAW_IRON]:IRON_INGOT,[RAW_GOLD]:GOLD_INGOT,[COBBLE]:STONE,[SAND]:GLASS};
+const SMELT={[RAW_COPPER]:COPPER_INGOT,[RAW_IRON]:IRON_INGOT,[RAW_GOLD]:GOLD_INGOT,[COBBLE]:STONE,[SAND]:GLASS,[RAW_BEEF]:STEAK,[RAW_PORK]:COOKED_PORK,[RAW_MUTTON]:COOKED_MUTTON,[RAW_CHICKEN]:COOKED_CHICKEN};
 const FUEL={[COAL_ITEM]:8,[STICK]:.5,...Object.fromEntries([...LOGS,...PLANK_TYPES].map(id=>[id,1.5]))}; // items smelted per fuel
 const SMELT_TIME=6;
 const DROPS={[COAL]:COAL_ITEM,[COPPER]:RAW_COPPER,[IRON]:RAW_IRON,[GOLD]:RAW_GOLD,[EMERALD]:EMERALD_GEM,[AMETHYST]:AMETHYST_GEM,[REDSTONE]:REDSTONE_DUST};

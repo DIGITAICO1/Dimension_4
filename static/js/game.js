@@ -11,7 +11,7 @@ const opts={sens:saved.sens||5,dist:saved.dist||4,keys:{...DEFAULT_KEYS,...saved
 const atlas=makeAtlas(),R=new Renderer($("game"),atlas);
 const icons=makeIcons(atlas);
 let world,player,inv,selected=0,held=null,state="menu",playing=false,view=0,walkTime=0,rebinding=null;
-let mode="survival",difficulty=2,furnaces={},clock=0,eating=0,exhaustion=0,regen=0,air=10,hurt=0,fallTop=null,grid=[],openFurnace=null;
+let mode="survival",difficulty=2,furnaces={},clock=0,eating=0,exhaustion=0,regen=0,air=10,hurt=0,fallTop=null,grid=[],openFurnace=null,armor=[],messageTime=0;
 let waterTimer=0,breaking=null,mouse={left:false,right:false},placeTimer=0,lastForward=0,doubleSprint=false,saveTimer=0;
 const down={};
 
@@ -29,14 +29,14 @@ function startWorld(data){
     player={x:x+.5,y:y+1.01,z:z+.5,vy:0,yaw:0,pitch:-.2};}
   player.hp??=20;player.food??=20;player.spawn??=[player.x,player.y,player.z];
   mode=data.mode||"survival";difficulty=data.difficulty??2;furnaces=data.furnaces||{};clock=data.clock||0;
-  grid=Array(9).fill(null);air=10;fallTop=null;breaking=null;
+  grid=Array(9).fill(null);armor=data.armor||Array(4).fill(null);mobs=[];arrows=[];air=10;fallTop=null;breaking=null;
   playing=true;drawSlots();drawStats();
 }
 function save(){if(!playing)return;
   const all=inv.map(s=>s&&{...s});
   for(const s of[held,...grid])if(s){const i=all.findIndex(v=>!v);if(i>=0)all[i]={...s};}
   if(player.hp<=0&&mode==="hardcore")return;
-  store.set(SAVE,{seed:world.seed,changes:world.changes,player,inv:all,selected,mode,difficulty,furnaces,clock});}
+  store.set(SAVE,{seed:world.seed,changes:world.changes,player,inv:all,selected,mode,difficulty,furnaces,clock,armor});}
 
 /* ---------- screens ---------- */
 let settingsFrom="menu";
@@ -100,6 +100,10 @@ const gridIds=()=>gridSize()===3?grid.map(s=>s?s.id:0):[0,1,3,4].map(i=>grid[i]?
 const craftResult=()=>{const r=findRecipe(gridIds(),gridSize());return r&&{id:r.out,n:r.n,...(ITEMS[r.out]?.dur?{d:ITEMS[r.out].dur}:{})};};
 makeSlot($("craftout"),()=>grid.length?craftResult():null,null,"out");
 const F=()=>openFurnace&&furnaces[openFurnace];
+["Head","Body","Legs","Feet"].forEach((hint,i)=>{
+  const el=makeSlot($("armorslots"),()=>armor[i],v=>{armor[i]=v;drawStats();});el.dataset.hint=hint;
+  const click=el.onmousedown;el.onmousedown=e=>{e.preventDefault();if(held&&ITEMS[held.id]?.armorSlot!==i)return;click(e);};
+});
 for(const[id,key,kind]of[["fin","in"],["ffuel","fuel"],["fout","out","take"]])
   makeSlot($(id),()=>F()?.[key],v=>{if(F())F()[key]=v;},kind);
 function drawSlots(){
@@ -153,7 +157,7 @@ function openScreen(kind,key){
   $("invtitle").textContent=kind==="table"?"Crafting Table":kind==="furnace"?"Furnace":"Inventory";
   $("craftgrid").className="grid "+(kind==="table"?"three":"two");
   gridEls.forEach((el,i)=>el.hidden=kind!=="table"&&![0,1,3,4].includes(i));
-  $("craftarea").hidden=kind==="furnace";$("furnacearea").hidden=kind!=="furnace";$("book").hidden=true;
+  $("armorslots").hidden=kind!=="inventory";$("craftarea").hidden=kind==="furnace";$("furnacearea").hidden=kind!=="furnace";$("book").hidden=true;
   show("inventory");drawSlots();
 }
 $("bookbtn").onclick=()=>{$("book").hidden=!$("book").hidden;drawSlots();};
@@ -182,6 +186,7 @@ function tickFurnaces(dt){
 
 /* ---------- health and hunger ---------- */
 function drawStats(){
+  const pts=armor.reduce((a,s)=>a+(s?ITEMS[s.id].points:0),0);$("armorbar").textContent=pts?"Armor "+pts:"";
   for(const[id,value,full,half,empty]of[["health",player.hp,"heart","heartHalf","heartEmpty"],["food",player.food,"meat","meatHalf","meatEmpty"]]){
     const box=$(id);box.textContent="";
     for(let i=0;i<10;i++){const img=document.createElement("img");img.src=HUD[value>=i*2+2?full:value>=i*2+1?half:empty];box.append(img);}
@@ -191,9 +196,17 @@ function damage(n){
   if(player.hp<=0||n<=0)return;player.hp=Math.max(0,player.hp-n);hurt=.3;drawStats();
   if(player.hp<=0)die();
 }
+// damage from monsters and explosions is reduced by armor, which wears out
+function attacked(n){
+  if(player.hp<=0||n<=0||player.invuln>0)return;
+  const pts=armor.reduce((a,s)=>a+(s?ITEMS[s.id].points:0),0);
+  armor.forEach((s,i)=>{if(s&&--s.d<=0)armor[i]=null;});
+  player.invuln=.5;damage(n*(1-pts*.04));
+}
+function message(text){$("message").textContent=text;messageTime=3;}
 function die(){
   if(state==="inventory"){held=null;openFurnace=null;}
-  inv.fill(null);grid.fill(null);held=null;drawSlots();
+  inv.fill(null);grid.fill(null);armor.fill(null);held=null;drawSlots();
   const hard=mode==="hardcore";
   $("deadtitle").textContent=hard?"Game Over":"You Died!";
   $("deadtext").textContent=hard?"Hardcore: this world is gone.":"Your items were lost.";
@@ -206,6 +219,8 @@ $("respawn").onclick=()=>{const p=player;[p.x,p.y,p.z]=p.spawn;p.hp=20;p.food=20
 $("deadquit").onclick=()=>{if(mode!=="hardcore"){$("respawn").onclick();}playing=false;show("menu");};
 function survive(dt,sprinting){
   const p=player,before=p.hp+":"+p.food;
+  p.invuln=Math.max(0,(p.invuln||0)-dt);
+  if((messageTime-=dt)<=0)$("message").textContent="";
   if(difficulty===0){exhaustion=0;if((regen+=dt)>1){regen=0;p.hp=Math.min(20,p.hp+1);p.food=Math.min(20,p.food+1);}}
   else{
     exhaustion+=dt*(sprinting?.25:.012);
@@ -245,9 +260,9 @@ addEventListener("mousemove",e=>{
 $("game").addEventListener("mousedown",e=>{
   if(state!=="play")return;
   if(!document.pointerLockElement){play();return;}
-  if(e.button===0){mouse.left=true;swing();}if(e.button===2){mouse.right=true;placeTimer=0;use();}
+  if(e.button===0){mouse.left=true;swing();attack();}if(e.button===2){mouse.right=true;placeTimer=0;use();}
 });
-addEventListener("mouseup",e=>{if(e.button===0)mouse.left=false;if(e.button===2)mouse.right=false;});
+addEventListener("mouseup",e=>{if(e.button===0)mouse.left=false;if(e.button===2){mouse.right=false;releaseBow();}});
 addEventListener("wheel",e=>{if(state==="play"){selected=(selected+(e.deltaY>0?1:8))%9;drawSlots();}});
 addEventListener("contextmenu",e=>e.preventDefault());
 document.addEventListener("pointerlockchange",()=>{if(!document.pointerLockElement&&state==="play"){show("pause");save();}});
@@ -257,7 +272,7 @@ addEventListener("beforeunload",e=>{save();if(state==="play"){e.preventDefault()
 const HW=.3;
 function collides(x,y,z,h=1.8){
   for(let bx=Math.floor(x-HW);bx<=Math.floor(x+HW);bx++)for(let by=Math.floor(y);by<=Math.floor(y+h);by++)
-  for(let bz=Math.floor(z-HW);bz<=Math.floor(z+HW);bz++)if(solid(world.get(bx,by,bz)))return true;
+  for(let bz=Math.floor(z-HW);bz<=Math.floor(z+HW);bz++){const id=world.get(bx,by,bz);if(solid(id)&&(id!==BED||y<by+.56))return true;}
   return false;
 }
 function touches(id){const p=player,r=HW+.05;
@@ -295,7 +310,7 @@ function update(dt){
   else{if(down[K.jump]&&grounded&&p.vy<=0){p.vy=8.4;exhaustion+=sprint?.2:.05;}p.vy=Math.max(p.vy-28*dt,-50);}
   const ny=p.y+p.vy*dt;
   if(!collides(p.x,ny,p.z))p.y=ny;
-  else{if(p.vy<0)p.y=Math.floor(ny)+1+.001;p.vy=0;if(collides(p.x,p.y,p.z))p.y+=.05;}
+  else{if(p.vy<0)p.y=Math.floor(ny)+(world.get(Math.floor(p.x),Math.floor(ny),Math.floor(p.z))===BED?.561:1.001);p.vy=0;if(collides(p.x,p.y,p.z))p.y+=.05;}
   if(p.y<-20){p.y=CH;p.vy=0;}
   // fall damage: measured from the highest point reached while airborne
   if(inWater)fallTop=null;
@@ -325,8 +340,23 @@ function useBucket(){
     if(s.n===1)inv[selected]={id:WATER_BUCKET,n:1};else{s.n--;give(WATER_BUCKET);}}
   drawSlots();return true;
 }
+function sleep(hit){
+  player.spawn=[hit.pos[0]+.5,hit.pos[1]+1,hit.pos[2]+.5];
+  if(!isNight())return message("Spawn point set. You can only sleep at night.");
+  if(mobs.some(m=>MOB_TYPES[m.type].hostile&&Math.hypot(m.x-player.x,m.z-player.z)<8))return message("You may not rest now, there are monsters nearby.");
+  const turn=Math.PI*2;clock=(Math.ceil((clock/600*turn+.55)/turn)*turn+.25-.55)/turn*600;
+  message("Good morning! Spawn point set.");save();
+}
+function releaseBow(){
+  const i=inv.findIndex(v=>v?.id===ARROW);
+  if(bowCharge>.2&&i>=0&&inv[selected]?.id===BOW&&state==="play"){
+    const[x,y,z]=eyePos(),d=lookDir();shoot(x+d[0]*.4,y-.1+d[1]*.4,z+d[2]*.4,...d,12+bowCharge*24,true,2+bowCharge*7);
+    if(!--inv[i].n)inv[i]=null;wear();swing();drawSlots();}
+  bowCharge=0;
+}
 function use(){ // use the held bucket or open a block the player is looking at
   const hit=raycast();
+  if(hit?.id===BED&&!down[opts.keys.sneak]){mouse.right=false;swing();return sleep(hit);}
   if(!(hit&&(hit.id===TABLE||hit.id===FURNACE)&&!down[opts.keys.sneak])){if(useBucket()){swing();mouse.right=false;}return;}
   swing();
   if(hit.id===TABLE){mouse.right=false;openScreen("table");}
@@ -345,8 +375,9 @@ function breakBlock(hit){
   if(tool?.dur&&BLOCKS[id].time>.3)wear();
 }
 function interact(dt){
+  const fighting=mouse.left&&attack();
   const hit=raycast();let frac=0;
-  if(mouse.left&&hit&&BLOCKS[hit.id].time<Infinity){
+  if(!fighting&&mouse.left&&hit&&BLOCKS[hit.id].time<Infinity){
     const key=hit.pos.join()+":"+inv[selected]?.id;if(!breaking||breaking.key!==key)breaking={key,t:0};
     breaking.t+=dt;frac=breaking.t/breakTime(hit.id,inv[selected]?.id);
     anim.mining=true;
@@ -357,6 +388,8 @@ function interact(dt){
   $("progress").style.display=frac?"block":"none";$("progress").firstChild.style.width=frac*100+"%";
   placeTimer-=dt;
   const s=inv[selected],item=s&&ITEMS[s.id];
+  if(mouse.right&&s?.id===BOW){if(inv.some(v=>v?.id===ARROW)){bowCharge=Math.min(1,bowCharge+dt);$("progress").style.display="block";$("progress").firstChild.style.width=bowCharge*100+"%";}}
+  else bowCharge=0;
   if(mouse.right&&item?.food&&(player.food<20||item.always)){
     anim.eating=true;
     if((eating+=dt)>1.2){eating=0;player.food=Math.min(20,player.food+item.food);if(item.heal)player.hp=Math.min(20,player.hp+item.heal);
@@ -366,7 +399,7 @@ function interact(dt){
     placeTimer=.25;const[x,y,z]=isPlant(hit.id)?hit.pos:hit.prev;
     if(y>=0&&y<CH&&!solid(world.get(x,y,z))&&(!isPlant(s.id)||[GRASS,DIRT,SNOW].includes(world.get(x,y-1,z)))){
       const p=player,inside=x+1>p.x-HW&&x<p.x+HW&&z+1>p.z-HW&&z<p.z+HW&&y+1>p.y&&y<p.y+1.8;
-      if(!inside||isPlant(s.id)){swing();world.set(x,y,z,s.id);if(!--s.n)inv[selected]=null;drawSlots();}
+      if((!inside&&!mobs.some(m=>Math.abs(m.x-x-.5)<.5+MOB_TYPES[m.type].hw&&Math.abs(m.z-z-.5)<.5+MOB_TYPES[m.type].hw&&m.y<y+1&&m.y+MOB_TYPES[m.type].h>y))||isPlant(s.id)){swing();world.set(x,y,z,s.id);if(!--s.n)inv[selected]=null;drawSlots();}
     }
   }
 }
@@ -420,7 +453,7 @@ function render(){
   for(const c of visible)R.draw(c.mesh.solid);
   if(view){const v=[];character(v);R.gl.disable(R.gl.CULL_FACE);R.drawDynamic(v);R.gl.enable(R.gl.CULL_FACE);}
   if(state==="play"){const h=raycast();if(h){R.gl.disable(R.gl.CULL_FACE);R.drawDynamic(outline(h.pos));R.gl.enable(R.gl.CULL_FACE);}}
-  drawEffects();
+  drawMobs();drawEffects();
   R.blend(true);for(const c of visible)R.draw(c.mesh.water);R.blend(false);
   if(playing&&!view&&player.hp>0)drawHand(eye,yaw,pitch);
   $("water").style.display=isWater(world.get(...eye.map(Math.floor)))?"block":"none";
@@ -431,7 +464,7 @@ function loop(now){
   const dt=Math.min(.05,(now-last)/1000);last=now;
   if(playing){
     if(state==="play"||state==="inventory"){clock+=dt;anim.mining=anim.eating=false;if(state!=="play")anim.crack=null;
-      update(dt);animate(dt);tickFurnaces(dt);if((waterTimer+=dt)>.25){waterTimer=0;world.flowStep();}if((saveTimer+=dt)>5){saveTimer=0;save();}}
+      update(dt);updateMobs(dt);animate(dt);tickFurnaces(dt);if((waterTimer+=dt)>.25){waterTimer=0;world.flowStep();}if((saveTimer+=dt)>5){saveTimer=0;save();}}
     render();
   }
   requestAnimationFrame(loop);
