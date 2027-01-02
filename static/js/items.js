@@ -29,6 +29,8 @@ const SHAPES={
   wheat:["..#...#.",".###.###","..###.#.","...###..","...s#...","..s.s...",".s...s..","s.....s."],
   bread:["........","....###.","..######",".######.","######..","#####...",".##.....","........"],
   carrot:[".....ss.","....sss.","...##s..","..####..",".####...",".###....","###.....","#......."],
+  spear:["......##",".....###","....###.",".....#..","....s...","..ss....",".ss.....","ss......"],
+  trident:["..#..#.#","...#..##","....#.#.",".....###","....s.#.","...s....",".ss.....","ss......"],
   heart:[".##.##..","#######.","#######.","#######.",".#####..","..###...","...#....","........"],
   meat:["....###.","...#####","..######","..#####.","...###..","..s.....","ss......",".s......"]
 };
@@ -103,6 +105,8 @@ recipe(BREAD,1,["WWW"],{W:WHEAT});
 [[210,"Storm Horn","#fbd654"],[211,"Stone Heart","#9a9aa8"],[212,"Tide Pearl","#6ad0ff"],[213,"Wild Root","#78b840"]]
   .forEach(([id,name,color])=>item(id,name,"gem",color,{stack:1,quest:true}));
 item(NETHER_KEY,"Nether Key","gem","#ff5a28",{stack:1,quest:true});
+item(220,"Spear","spear","#c8ccd8",{dur:500,damage:6,reach:4.8});
+item(221,"Trident","trident","#40c8b8",{dur:400,damage:8});
 recipe(NETHER_KEY,1,["AB","CD"],{A:210,B:211,C:212,D:213});
 recipe(CHEST,1,["PPP","P P","PPP"],{P:PLANKS});
 MATERIALS.forEach(([label,mat,tier,speed,dur,color],m)=>{item(190+m,label+" Hoe","hoe",color,{kind:"hoe",tier,speed,dur});recipe(190+m,1,["MM"," S"," S"],{M:mat,S:STICK});});
@@ -132,8 +136,8 @@ const FUEL={[COAL_ITEM]:8,[STICK]:.5,...Object.fromEntries([...LOGS,...PLANK_TYP
 const SMELT_TIME=6;
 const DROPS={[COAL]:COAL_ITEM,[COPPER]:RAW_COPPER,[IRON]:RAW_IRON,[GOLD]:RAW_GOLD,[EMERALD]:EMERALD_GEM,[AMETHYST]:AMETHYST_GEM,[REDSTONE]:REDSTONE_DUST};
 // minimum pickaxe tier needed to get a drop
-const NEEDS={[STONE]:1,[COBBLE]:1,[COAL]:1,[FURNACE]:1,[66]:2,[67]:1,[68]:1,[COPPER]:2,[IRON]:2,[GOLD]:3,[EMERALD]:3,[AMETHYST]:3,[REDSTONE]:3};
-const TOOL_FOR={pickaxe:[STONE,COBBLE,COAL,COPPER,IRON,GOLD,EMERALD,AMETHYST,REDSTONE,FURNACE,66,67,68],axe:[...LOGS,...PLANK_TYPES,TABLE,CHEST],shovel:[GRASS,DIRT,SAND,SNOW,FARMLAND]};
+const NEEDS={[STONE]:1,[COBBLE]:1,[COAL]:1,[FURNACE]:1,[66]:2,[67]:1,[68]:1,[69]:1,[COPPER]:2,[IRON]:2,[GOLD]:3,[EMERALD]:3,[AMETHYST]:3,[REDSTONE]:3};
+const TOOL_FOR={pickaxe:[STONE,COBBLE,COAL,COPPER,IRON,GOLD,EMERALD,AMETHYST,REDSTONE,FURNACE,66,67,68,69],axe:[...LOGS,...PLANK_TYPES,TABLE,CHEST],shovel:[GRASS,DIRT,SAND,SNOW,FARMLAND]};
 function breakTime(block,held){
   const t=ITEMS[held],base=BLOCKS[block].time;
   if(t?.kind&&TOOL_FOR[t.kind]?.includes(block))return base/t.speed;

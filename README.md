@@ -1,6 +1,6 @@
 # Dimension_4
 
-Stages 1-2: voxel world, movement, inventory, key bindings, crafting, furnace, tools, flowing water, buckets, shaders, animals and monsters, combat, armor, bow, beds, villages, trading, farming, breeding, four overworld palaces with bosses, diamond gear, chests, health, hunger, survival/hardcore, difficulty, day/night.
+Stages 1-2: voxel world, movement, inventory, key bindings, crafting, furnace, tools, flowing water, buckets, shaders, animals and monsters, combat, armor, bow, beds, villages, trading, farming, breeding, four overworld palaces with bosses, diamond gear, chests, spear and trident with their own bosses, health, hunger, survival/hardcore, difficulty, day/night.
 
 Render settings
 - Build Command: `pip install -r requirements.txt`

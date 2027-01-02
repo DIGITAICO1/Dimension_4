@@ -1,6 +1,8 @@
 "use strict";
 // Animals, monsters, arrows and combat. Models are built from coloured boxes.
 const MOB_TYPES={
+  ironhorn:{name:"Ironhorn",hp:190,speed:2.5,hw:.75,h:2.7,boss:true,drops:[]},
+  abysswarden:{name:"Abyss Warden",hp:200,speed:2,hw:.7,h:2.8,boss:true,drops:[]},
   stormhorn:{name:"Stormhorn",hp:150,speed:2.4,hw:.8,h:2.4,boss:true,drops:[]},
   grumrock:{name:"Grumrock",hp:220,speed:1.7,hw:1,h:3.4,boss:true,drops:[]},
   tidemaw:{name:"Tidemaw",hp:180,speed:2.2,hw:.9,h:1.8,boss:true,drops:[]},
@@ -15,7 +17,7 @@ const MOB_TYPES={
   spider:{name:"Spider",hp:16,speed:3.2,hw:.55,h:.8,hostile:true,dmg:2,drops:[[STRING,0,2]]},
   boomling:{name:"Boomling",hp:20,speed:2.2,hw:.3,h:1.4,hostile:true,dmg:0,drops:[[GUNPOWDER,0,2]]}
 };
-let mobs=[],arrows=[],spawnTimer=0,attackCooldown=0,bowCharge=0;
+let dropped=[],mobs=[],arrows=[],spawnTimer=0,attackCooldown=0,bowCharge=0;
 const isNight=()=>Math.sin(clock/600*Math.PI*2+.55)<-.12;
 function boxHits(x,y,z,hw,h){
   for(let bx=Math.floor(x-hw);bx<=Math.floor(x+hw);bx++)for(let by=Math.floor(y);by<=Math.floor(y+h);by++)
@@ -53,7 +55,7 @@ function explode(m){
   const cx=Math.floor(m.x),cy=Math.floor(m.y+.5),cz=Math.floor(m.z);
   for(let x=-2;x<=2;x++)for(let y=-2;y<=2;y++)for(let z=-2;z<=2;z++){
     const id=world.get(cx+x,cy+y,cz+z);
-    if(x*x+y*y+z*z<=6&&id&&id!==BEDROCK&&!isWater(id)&&id!==FURNACE&&id!==CHEST&&(id<66||id>68)){if(Math.random()<.25)burst([cx+x,cy+y,cz+z],id,3);world.set(cx+x,cy+y,cz+z,AIR);}
+    if(x*x+y*y+z*z<=6&&id&&id!==BEDROCK&&!isWater(id)&&id!==FURNACE&&id!==CHEST&&(id<66||id>69)){if(Math.random()<.25)burst([cx+x,cy+y,cz+z],id,3);world.set(cx+x,cy+y,cz+z,AIR);}
   }
   const d=Math.hypot(player.x-m.x,player.y-m.y,player.z-m.z);
   if(d<5){attacked((5-d)*4*[0,.5,1,1.5][difficulty]);player.vy=6;}
@@ -105,14 +107,18 @@ function updateMobs(dt){
 /* ---------- arrows ---------- */
 function shoot(x,y,z,dx,dy,dz,speed,mine,dmg){const d=Math.hypot(dx,dy,dz)||1;arrows.push({x,y,z,vx:dx/d*speed,vy:dy/d*speed,vz:dz/d*speed,mine,dmg,life:6,stuck:false});}
 function updateArrows(dt){
+  // a thrown trident stays where it lands until the player picks it up
+  for(const t of[...dropped])if(Math.hypot(player.x-t.x,player.y+.8-t.y,player.z-t.z)<1.8&&player.hp>0&&canFit(TRIDENT,1)){dropped.splice(dropped.indexOf(t),1);give(TRIDENT,1,t.d);}
   for(const a of arrows){a.life-=dt;if(a.stuck)continue;
     for(let k=0;k<4&&!a.stuck&&a.life>0;k++){const s=dt/4;a.vy-=9*s;a.x+=a.vx*s;a.y+=a.vy*s;a.z+=a.vz*s;
       if(solid(world.get(Math.floor(a.x),Math.floor(a.y),Math.floor(a.z)))){a.stuck=true;break;}
       if(a.mine){const m=mobs.find(m=>{const T=MOB_TYPES[m.type];return Math.abs(a.x-m.x)<T.hw+.15&&Math.abs(a.z-m.z)<T.hw+.15&&a.y>m.y&&a.y<m.y+T.h+.15;});
-        if(m){hurtMob(m,a.dmg,a.x-a.vx,a.z-a.vz);a.life=0;}}
+        if(m){hurtMob(m,a.dmg,a.x-a.vx,a.z-a.vz);a.life=0;a.stuck=true;}}
       else if(Math.abs(a.x-player.x)<.4&&Math.abs(a.z-player.z)<.4&&a.y>player.y&&a.y<player.y+1.85){attacked(a.dmg);a.life=0;}
     }
   }
+  for(const a of arrows)if(a.trident&&(a.stuck||a.life<=0||a.y<1)){a.life=0;const s=Math.hypot(a.vx,a.vy,a.vz)||1;
+    dropped.push({x:a.x-a.vx/s*.4,y:Math.max(1,a.y-a.vy/s*.4),z:a.z-a.vz/s*.4,d:a.d});}
   arrows=arrows.filter(a=>a.life>0).slice(-60);
 }
 /* ---------- player attacks ---------- */
@@ -125,10 +131,11 @@ function mobInSight(max){
   const wall=raycast(bt);return wall&&solid(wall.id)?null:best;
 }
 function attack(){
-  const m=mobInSight(3.5);if(!m)return false;
+  const m=mobInSight(ITEMS[inv[selected]?.id]?.reach||3.5);if(!m)return false;
   if(attackCooldown<=0){attackCooldown=.45;swing();
     const item=ITEMS[inv[selected]?.id];let dmg=item?.damage||1;
     if(player.vy<-1)dmg*=1.5; // critical hit while falling
+    if(inv[selected]?.id===SPEAR&&player.speed>4.5){dmg+=(player.speed-4.5)*5;burst([Math.floor(m.x),Math.floor(m.y+1),Math.floor(m.z)],GOLD_TRIM,8);} // charge
     hurtMob(m,dmg,player.x,player.z);exhaustion+=.1;if(item?.dur)wear();}
   return true;
 }
@@ -139,6 +146,11 @@ function mobModel(m){
   const legs=(dx,dz,h,w,c)=>[[-1,-1],[1,-1],[-1,1],[1,1]].forEach(([a,b])=>B(a*dx-w/2,0,b*dz-w/2,w,h,w,c,h,a*b*s));
   const eyesGlow=[1,.85,.2];
   switch(m.type){
+    case"ironhorn":{const c=[.45,.26,.16],a=[.62,.64,.7],h=[.95,.92,.8];B(-.6,0,-.25,.45,1,.5,c,1,s*.6);B(.15,0,-.25,.45,1,.5,c,1,-s*.6);B(-.75,1,-.4,1.5,1.1,.8,a);B(-.5,2.05,-.45,1,.75,.8,c);B(-.3,2.1,-.65,.6,.35,.22,[.75,.55,.45]);
+      for(const d of[-1,1]){B(d*.62-.11,2.65,-.25,.22,.16,.2,h);B(d*.78-.08,2.75,-.25,.16,.45,.16,h);}B(-1.15,.9,-.22,.4,1.2,.45,c);B(.75,.9,-.22,.4,1.2,.45,c);B(.9,1,-1.8,.1,.1,2.6,[.5,.33,.16]);B(.83,.93,-2.2,.24,.24,.4,h);eyes(2.55,-.46,.14,[1,.2,.1],.14);break;}
+    case"abysswarden":{const c=[.1,.28,.32],l=[.2,.8,.7],d=[.06,.16,.2];B(-.4,0,-.2,.3,1,.4,d,1,s*.4);B(.1,0,-.2,.3,1,.4,d,1,-s*.4);B(-.65,1,-.35,1.3,1.1,.7,c);B(-.2,1.35,-.37,.4,.4,.04,l);
+      B(-.4,2.1,-.4,.8,.7,.75,c);for(const x of[-.35,-.05,.25])B(x,2.8,-.1,.1,.35,.1,l);B(-.95,1,-.18,.3,1.1,.36,d);B(.65,1,-.18,.3,1.1,.36,d);
+      B(.75,.2,-.45,.09,2.4,.09,l);for(const x of[.55,.75,.95])B(x,2.6,-.45,.09,.45,.09,l);B(.55,2.5,-.45,.49,.1,.09,l);eyes(2.45,-.41,.1,[.7,1,.9],.16);break;}
     case"stormhorn":{const c=[.86,.88,.95],d=[.45,.5,.65],g=[.98,.8,.25];legs(.45,.65,.9,.3,d);B(-.65,.9,-.9,1.3,1,1.8,c);B(-.45,1.5,-1.5,.9,.85,.75,c);B(-.25,1.25,-1.52,.5,.3,.1,d);
       for(const a of[-1,1]){B(a*.5-.11,2.2,-1.25,.22,.5,.22,g);B(a*.72-.11,2.5,-1.05,.22,.22,.5,g);}B(-.2,.9,-1.6,.4,.35,.15,[.6,.65,.8]);eyes(2,-1.52,.14,eyesGlow,.14);break;}
     case"grumrock":{const c=[.52,.52,.56],d=[.36,.36,.4],o=[1,.5,.15];B(-.75,0,-.35,.6,1.1,.7,d,1.1,s*.5);B(.15,0,-.35,.6,1.1,.7,d,1.1,-s*.5);B(-1,1.1,-.55,2,1.45,1.1,c);B(-.25,1.6,-.57,.5,.5,.03,o);
@@ -184,7 +196,10 @@ function drawMobs(){
         out.push(...v);}}
   }
   const wood=T("planks");
-  for(const a of arrows){if(a.color){for(const f of FACES)pushFace(out,f,T("snow"),a.x-.14,a.y-.14,a.z-.14,.28,.28,.28,a.color);continue;}const v=Math.hypot(a.vx,a.vy,a.vz)||1;
+  const spike=(x,y,z,dx,dy,dz)=>{for(let k=0;k<9;k++){const t=k*.11,s=k<2?.12:.07,col=k<3?[.3,.95,.85]:[.15,.55,.55];
+    for(const f of FACES)pushFace(out,f,T("snow"),x-dx*t-s/2,y-dy*t-s/2,z-dz*t-s/2,s,s,s,col);}};
+  for(const d of dropped)spike(d.x,d.y+.7+Math.sin(anim.time*3)*.08,d.z,0,1,0);
+  for(const a of arrows){if(a.trident){const s=Math.hypot(a.vx,a.vy,a.vz)||1;spike(a.x,a.y,a.z,a.vx/s,a.vy/s,a.vz/s);continue;}if(a.color){for(const f of FACES)pushFace(out,f,T("snow"),a.x-.14,a.y-.14,a.z-.14,.28,.28,.28,a.color);continue;}const v=Math.hypot(a.vx,a.vy,a.vz)||1;
     for(let k=0;k<6;k++){const t=k*.085,s=k===0?.07:.045,col=k===0?[.6,.6,.65]:k===5?[1,1,1]:[1,.8,.55];
       for(const f of FACES)pushFace(out,f,wood,a.x-a.vx/v*t-s/2,a.y-a.vy/v*t-s/2,a.z-a.vz/v*t-s/2,s,s,s,col);}}
   R.gl.disable(R.gl.CULL_FACE);R.drawDynamic(out);R.gl.enable(R.gl.CULL_FACE);

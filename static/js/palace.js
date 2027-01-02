@@ -1,11 +1,13 @@
 "use strict";
-// The four overworld armor palaces, their loot chests and bosses.
-const CELL=192;
+// The overworld armor palaces and weapon sites, their loot chests and bosses.
+const CELL=192,WCELL=320,SPEAR=220,TRIDENT=221;
 const PALACES={
   sky:{name:"Sky Crown Temple",boss:"stormhorn",slot:0,key:210,R:34},
   stone:{name:"Stone Heart Fortress",boss:"grumrock",slot:1,key:211,R:26},
   sunken:{name:"Sunken Palace",boss:"tidemaw",slot:2,key:212,R:26},
-  wild:{name:"Wild Root Sanctuary",boss:"thornmother",slot:3,key:213,R:16}
+  wild:{name:"Wild Root Sanctuary",boss:"thornmother",slot:3,key:213,R:16},
+  arena:{name:"Hunter's Arena",boss:"ironhorn",weapon:SPEAR,R:14},
+  drowned:{name:"Drowned Temple",boss:"abysswarden",weapon:TRIDENT,R:26}
 };
 // A repeating 2x2 pattern: every kind exists many times and is never far away.
 World.prototype.palaceAt=function(cx,cz){
@@ -21,9 +23,28 @@ World.prototype.palaceAt=function(cx,cz){
   }
   return this.palaces.get(k);
 };
+// Weapon sites sit on their own wider grid, away from palaces and villages.
+World.prototype.weaponAt=function(cx,cz){
+  this.weapons??=new Map();const k="w"+cx+","+cz;
+  if(!this.weapons.has(k)){
+    const type=((cx+cz)%2+2)%2?"drowned":"arena",R=PALACES[type].R;
+    let x=cx*WCELL+110+(this.hash(cx,701,cz)*100|0),z=cz*WCELL+110+(this.hash(cx,702,cz)*100|0);
+    const blocked=()=>{const v=this.nearestVillage(x,z,1);if(v&&Math.hypot(v.x-x,v.z-z)<VR+R+6)return true;
+      const a=Math.floor(x/CELL),b=Math.floor(z/CELL);
+      for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){const p=this.palaceAt(a+i,b+j),m=PALACES[p.type].R+R+2;if(Math.abs(p.x-x)<m&&Math.abs(p.z-z)<m)return true;}
+      return false;};
+    for(let t=0;t<12&&blocked();t++){if(t%2)z+=47;else x+=53;}
+    const floor=type==="drowned"?17:Math.max(SEA+2,this.height(x,z));
+    const p={key:k,type,x,z,y:floor};p.chests=[[x-7,floor+1,z-7]];
+    this.weapons.set(k,p);
+  }
+  return this.weapons.get(k);
+};
 World.prototype.palacesNear=function(x,z,range=2){
   const cx=Math.floor(x/CELL),cz=Math.floor(z/CELL),out=[];
   for(let a=-range;a<=range;a++)for(let b=-range;b<=range;b++)out.push(this.palaceAt(cx+a,cz+b));
+  const wx=Math.floor(x/WCELL),wz=Math.floor(z/WCELL);
+  for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++)out.push(this.weaponAt(wx+a,wz+b));
   return out.sort((m,n)=>Math.hypot(m.x-x,m.z-z)-Math.hypot(n.x-x,n.z-z));
 };
 // Block of palace p at offset (dx,y,dz), or undefined to keep the terrain.
@@ -51,6 +72,13 @@ function palaceBlock(p,dx,y,dz,ground){
       if(y===sy)return COBBLE;if(y>sy&&y<=sy+4)return AIR;}
     return;
   }
+  if(p.type==="arena"){ // round sand arena ringed by stone seats
+    const d=Math.hypot(dx,dz);if(d>14.4||y<F-3)return;if(y<F)return STONE;if(y===F)return d<=10?((ax+az)%7===0?STONE:SAND):COBBLE;
+    if(chest)return CHEST;
+    if(d>10.5){if(ax<=1&&dz>0)return AIR;const top=F+3+Math.min(3,d-10.5|0);return y<=top?(y===top&&(dx+dz&1)?GOLD_TRIM:COBBLE):AIR;}
+    return AIR;
+  }
+  if(p.type==="drowned"){const id=palaceBlock({...p,type:"sunken"},dx,y,dz,ground);return id===PRISM?MOSSY:id;}
   if(p.type==="sunken"){ // glass-roofed hall on a lake bed, stairs lead down from the shore
     const step=dx-10,sy=F+Math.max(0,step);
     if(step>0&&az<=2&&sy<=SEA+1){if(y<sy)return COBBLE;if(y===sy)return COBBLE;if(y>sy&&y<=sy+3)return az===2?GLASS:AIR;if(y===sy+4)return GLASS;}
@@ -74,13 +102,18 @@ function palaceBlock(p,dx,y,dz,ground){
 function placePalaces(world,cx,cz,set){
   const x0=cx*CS,z0=cz*CS,px=Math.floor(x0/CELL),pz=Math.floor(z0/CELL);
   for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++){
-    const p=world.palaceAt(px+a,pz+b),R=PALACES[p.type].R;
-    if(p.x+R<x0||p.x-R>=x0+CS||p.z+R<z0||p.z-R>=z0+CS)continue;
+    buildSite(world,world.palaceAt(px+a,pz+b),x0,z0,set);
+  }
+  const wx=Math.floor(x0/WCELL),wz=Math.floor(z0/WCELL);
+  for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++)buildSite(world,world.weaponAt(wx+a,wz+b),x0,z0,set);
+}
+function buildSite(world,p,x0,z0,set){
+    const R=PALACES[p.type].R;
+    if(p.x+R<x0||p.x-R>=x0+CS||p.z+R<z0||p.z-R>=z0+CS)return;
     for(let x=Math.max(x0,p.x-R);x<=Math.min(x0+CS-1,p.x+R);x++)for(let z=Math.max(z0,p.z-R);z<=Math.min(z0+CS-1,p.z+R);z++){
       const ground=world.height(x,z);
       for(let y=1;y<CH;y++){const id=palaceBlock(p,x-p.x,y,z-p.z,ground);if(id!==undefined)set(x,y,z,id);}
     }
-  }
 }
 /* ---------- loot ---------- */
 let chests={},beaten=[],openChest=null,boss=null,bossTimer=0,telegraph=null,rooted=0;
@@ -101,7 +134,7 @@ function chestAt(pos){
 }
 function bossReward(p){
   const P=PALACES[p.type],slots=randomLoot(Array(27).fill(null),.25);
-  slots[12]=gear(196+P.slot);slots[14]={id:P.key,n:1};
+  if(P.weapon)slots[13]=gear(P.weapon);else{slots[12]=gear(196+P.slot);slots[14]={id:P.key,n:1};}
   const pos=[p.x,p.y+1,p.z];world.set(...pos,CHEST);chests[pos.join()]=slots;
 }
 /* ---------- bosses ---------- */
@@ -133,6 +166,8 @@ function updateBoss(dt){
   const limit=8.5-T.hw,nx=m.x+vx*dt,nz=m.z+vz*dt;
   if(Math.abs(nx-p.x-.5)<limit)m.x=nx;else boss.dash=0;if(Math.abs(nz-p.z-.5)<limit)m.z=nz;else boss.dash=0;
   m.y=p.y+1.01+(m.type==="tidemaw"?1+Math.sin(m.walk*.5)*.5:0);
+  if(boss.pull>0){boss.pull-=dt;const s=2.6*dt/dist,px=player.x-dx*s,pz=player.z-dz*s;
+    if(!collides(px,player.y,player.z))player.x=px;if(!collides(player.x,player.y,pz))player.z=pz;}
   // contact damage
   if(dist<T.hw+.8&&player.y<m.y+T.h&&player.y+1.8>m.y&&m.cool<=0){m.cool=1.4;attacked((boss.dash>0?9:6)*bossPower());player.vy=6;}
   m.cool-=dt;
@@ -160,6 +195,14 @@ function bossAttack(m,p,dx,dz,dist){
   }else if(m.type==="tidemaw"){
     if(step===0)volley(m,dx,dz,5,.2,[.3,.6,1],5,13);
     else telegraph={t:.8,x:m.x,z:m.z,tile:PRISM,run(){boss.dash=.7;const d=Math.hypot(player.x-m.x,player.z-m.z)||1;boss.dx=(player.x-m.x)/d;boss.dz=(player.z-m.z)/d;}};
+  }else if(m.type==="ironhorn"){
+    const charge=t=>({t,x:m.x,z:m.z,tile:SAND,run(){boss.dash=.75;const d=Math.hypot(player.x-m.x,player.z-m.z)||1;boss.dx=(player.x-m.x)/d;boss.dz=(player.z-m.z)/d;}});
+    if(step===0)telegraph=charge(.7);
+    else telegraph={t:.8,x:m.x,z:m.z,tile:COBBLE,run(){for(let a=0;a<16;a++)burst([Math.floor(m.x+Math.cos(a/2.5)*3),p.y+1,Math.floor(m.z+Math.sin(a/2.5)*3)],SAND,3);
+      if(Math.hypot(player.x-m.x,player.z-m.z)<4.2)attacked(8*bossPower());}}; // wide spear sweep: step back
+  }else if(m.type==="abysswarden"){
+    if(step===0)volley(m,dx,dz,3,.22,[.2,.9,.8],6,18);
+    else telegraph={t:.6,x:m.x,z:m.z,tile:MOSSY,run(){boss.pull=1.6;message("A whirlpool drags you in!");}};
   }else{
     if(step===0){volley(m,dx,dz,3,.14,[.3,.75,.2],5,16);
       if(mobs.filter(o=>o.type==="spider").length<2&&m.hp<MOB_TYPES.thornmother.hp*.75)mobs.push(makeMob("spider",p.x+.5+(Math.random()<.5?-6:6),p.y+1.01,p.z+.5));}
@@ -171,7 +214,7 @@ function palaceHint(){
   if(!playing)return"";
   const have=new Set(inv.filter(Boolean).map(s=>s.id));
   if(have.has(NETHER_KEY))return"\nYou hold the Nether Key. The Nether opens in a coming update.";
-  const p=world.palacesNear(player.x,player.z,1).find(p=>!beaten.includes(p.key)&&!have.has(PALACES[p.type].key));
-  if(!p)return"";
-  return`\nPalace: ${PALACES[p.type].name}\n  X ${p.x} Y ${p.y} Z ${p.z} (${Math.round(Math.hypot(p.x-player.x,p.z-player.z))} m)`;
+  const near=world.palacesNear(player.x,player.z,1),line=(label,p)=>p?`\n${label}: ${PALACES[p.type].name}\n  X ${p.x} Y ${p.y} Z ${p.z} (${Math.round(Math.hypot(p.x-player.x,p.z-player.z))} m)`:"";
+  return line("Palace",near.find(p=>PALACES[p.type].key&&!beaten.includes(p.key)&&!have.has(PALACES[p.type].key)))
+    +line("Weapon",near.find(p=>PALACES[p.type].weapon&&!beaten.includes(p.key)&&!have.has(PALACES[p.type].weapon)));
 }

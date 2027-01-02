@@ -10,7 +10,7 @@ const TILE_NAMES=["grass_top","grass_side","dirt","stone","sand","log_side","log
 "cherry_side","cherry_top","cherry_leaves","cherry_planks",
 "crack0","crack1","crack2","crack3","wool","bed_top","bed_side","farmland",
 "wheat0","wheat1","wheat2","wheat3","carrot0","carrot1","carrot2","carrot3","potato0","potato1","potato2","potato3",
-"chest_top","chest_side","gold_trim","prism","snow_brick"];
+"chest_top","chest_side","gold_trim","prism","snow_brick","mossy"];
 const ATLAS_N=16;
 
 const TILE=32;
@@ -91,6 +91,8 @@ function makeAtlas(){
       case"gold_trim":ramp(["#c89a20","#dcae2c","#eec23c","#fbd654"],.3);bevel(6,6,20,20,[240,196,56]);bevel(12,12,8,8,[120,220,240]);break;
       case"prism":ramp(["#2c7a74","#358c84","#409e94","#4cb0a4"],.3);for(let y=0;y<32;y++)for(let x=0;x<32;x++)if(x%16===0||y%16===0)px(x,y,[30,80,80]);break;
       case"snow_brick":ramp(["#d8e2f0","#e4ecf6","#eef4fc"],.3);for(let y=0;y<32;y++)for(let x=0;x<32;x++)if(y%8===7||(x+(y>>3)*8)%16===0)px(x,y,[168,184,208]);break;
+      case"mossy":ramp(["#4c5854","#57645e","#637069","#6f7c74"],.3);for(let y=0;y<32;y++)for(let x=0;x<32;x++)if(y%11===10||(x+(y/11|0)*7)%16===0)px(x,y,[38,46,44]);
+        for(let k=0;k<26;k++){const x=r()*32|0,y=r()*32|0;for(let q=0;q<5;q++)px(x+(r()*4|0),y+(r()*3|0),[70,130+r()*40,62]);}break;
       case"tall_grass":clear();for(let k=0;k<17;k++){let x=2+(r()*27|0);const h=10+(r()*18|0),lean=r()<.5?-1:1,c=hex(["#4f9635","#62ab41","#76c24c"][r()*3|0]);
         for(let q=0;q<h;q++){const y=31-q;px(x,y,shade(c,.7+q/h*.5));if(q<h*.6)px(x+1,y,shade(c,.62+q/h*.4));if(q>h*.55&&q%4===0)x+=lean;}}break;
       case"dandelion":flower("#ffd92e","#f5a500","round");break;
@@ -189,6 +191,8 @@ def(CHEST,"Chest",["chest_top","chest_side","chest_top"],1.5);
 def(GOLD_TRIM,"Crown Stone",["gold_trim"],4);
 def(PRISM,"Tide Stone",["prism"],3);
 def(SNOW_BRICK,"Sky Brick",["snow_brick"],2.5);
+const MOSSY=69;
+def(MOSSY,"Drowned Stone",["mossy"],3);
 // 8 is a water source, 30..36 flowing levels 1..7, 37 falling water
 const FALLING=37;
 for(let id=30;id<=FALLING;id++)def(id,"Water",["water"],Infinity);

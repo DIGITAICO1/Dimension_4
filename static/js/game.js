@@ -29,7 +29,7 @@ function startWorld(data){
     player={x:x+.5,y:y+1.01,z:z+.5,vy:0,yaw:0,pitch:-.2};}
   player.hp??=20;player.food??=20;player.spawn??=[player.x,player.y,player.z];
   mode=data.mode||"survival";difficulty=data.difficulty??2;furnaces=data.furnaces||{};clock=data.clock||0;
-  grid=Array(9).fill(null);armor=data.armor||Array(4).fill(null);arrows=[];mobs=(data.kept||[]).map(m=>({...m}));deadVillagers=data.deadVillagers||[];trading=null;chests=data.chests||{};beaten=data.beaten||[];boss=null;telegraph=null;rooted=0;$("bossbar").hidden=true;air=10;fallTop=null;breaking=null;
+  grid=Array(9).fill(null);armor=data.armor||Array(4).fill(null);arrows=[];mobs=(data.kept||[]).map(m=>({...m}));deadVillagers=data.deadVillagers||[];trading=null;chests=data.chests||{};beaten=data.beaten||[];boss=null;telegraph=null;rooted=0;dropped=(data.dropped||[]).map(t=>({...t}));$("bossbar").hidden=true;air=10;fallTop=null;breaking=null;
   // a brand-new world starts at the edge of the nearest village
   if(!data.player){const v=world.nearestVillage(player.x,player.z,4);if(v){Object.assign(player,{x:v.x+.5,y:v.y+1.01,z:v.z+18.5,yaw:0,pitch:-.1});player.spawn=[player.x,player.y,player.z];}}
   playing=true;drawSlots();drawStats();
@@ -38,7 +38,7 @@ function save(){if(!playing)return;
   const all=inv.map(s=>s&&{...s});
   for(const s of[held,...grid])if(s){const i=all.findIndex(v=>!v);if(i>=0)all[i]={...s};}
   if(player.hp<=0&&mode==="hardcore")return;
-  store.set(SAVE,{seed:world.seed,changes:world.changes,player,inv:all,selected,mode,difficulty,furnaces,clock,armor,deadVillagers,kept:mobs.filter(m=>m.keep),chests,beaten});}
+  store.set(SAVE,{seed:world.seed,changes:world.changes,player,inv:all,selected,mode,difficulty,furnaces,clock,armor,deadVillagers,kept:mobs.filter(m=>m.keep),chests,beaten,dropped:dropped.concat(arrows.filter(a=>a.trident))});}
 
 /* ---------- screens ---------- */
 let settingsFrom="menu";
@@ -240,7 +240,7 @@ function survive(dt,sprinting){
       else if(p.food===0&&p.hp>[0,10,1,0][difficulty])damage(1);}
   }
   const head=world.get(Math.floor(p.x),Math.floor(p.y+1.6),Math.floor(p.z));
-  if(isWater(head)){air-=dt;if(air<=0){air=1;damage(2);}}else air=10;
+  if(isWater(head)){air-=inv[selected]?.id===TRIDENT?dt*.35:dt;if(air<=0){air=1;damage(2);}}else air=10;
   $("air").textContent=air<10?"Air "+Math.ceil(air):"";
   if((hurt-=dt)<=-.5&&touches(CACTUS)){hurt=0;damage(1);}
   if(p.hp+":"+p.food!==before)drawStats();
@@ -304,7 +304,7 @@ function update(dt){
   const f=(down[K.forward]?1:0)-(down[K.back]?1:0),s=(down[K.right]?1:0)-(down[K.left]?1:0);
   const sprint=!sneak&&f>0&&(down[K.sprint]||doubleSprint)&&(p.food>6||difficulty===0);
   const inWater=isWater(world.get(Math.floor(p.x),Math.floor(p.y+.4),Math.floor(p.z)));
-  let speed=sneak?1.4:sprint?5.8:4.3;if(rooted>0)speed*=.15;if(inWater)speed*=.6;
+  let speed=sneak?1.4:sprint?5.8:4.3;p.speed=f||s?speed:0;if(rooted>0)speed*=.15;if(inWater)speed*=inv[selected]?.id===TRIDENT?1.25:.6; // the trident lets you swim fast
   const len=Math.hypot(f,s)||1,sin=Math.sin(p.yaw),cos=Math.cos(p.yaw);
   const dx=(-sin*f+cos*s)/len*speed*dt,dz=(-cos*f-sin*s)/len*speed*dt;
   const grounded=onGround();
@@ -359,6 +359,10 @@ function sleep(hit){
   message("Good morning! Spawn point set.");save();
 }
 function releaseBow(){
+  const held=inv[selected];
+  if(held?.id===TRIDENT){if(bowCharge>.35&&state==="play"){const[x,y,z]=eyePos(),d=lookDir();
+      shoot(x+d[0]*.4,y-.1+d[1]*.4,z+d[2]*.4,...d,14+bowCharge*16,true,9);Object.assign(arrows[arrows.length-1],{trident:true,d:held.d-1});
+      inv[selected]=null;swing();drawSlots();}bowCharge=0;return;}
   const i=inv.findIndex(v=>v?.id===ARROW);
   if(bowCharge>.2&&i>=0&&inv[selected]?.id===BOW&&state==="play"){
     const[x,y,z]=eyePos(),d=lookDir();shoot(x+d[0]*.4,y-.1+d[1]*.4,z+d[2]*.4,...d,12+bowCharge*24,true,2+bowCharge*7);
@@ -406,7 +410,7 @@ function interact(dt){
   $("progress").style.display=frac?"block":"none";$("progress").firstChild.style.width=frac*100+"%";
   placeTimer-=dt;
   const s=inv[selected],item=s&&ITEMS[s.id];
-  if(mouse.right&&s?.id===BOW){if(inv.some(v=>v?.id===ARROW)){bowCharge=Math.min(1,bowCharge+dt);$("progress").style.display="block";$("progress").firstChild.style.width=bowCharge*100+"%";}}
+  if(mouse.right&&(s?.id===BOW||s?.id===TRIDENT)){if(s.id===TRIDENT||inv.some(v=>v?.id===ARROW)){bowCharge=Math.min(1,bowCharge+dt);$("progress").style.display="block";$("progress").firstChild.style.width=bowCharge*100+"%";}}
   else bowCharge=0;
   if(mouse.right&&item?.food&&(player.food<20||item.always)){
     anim.eating=true;
