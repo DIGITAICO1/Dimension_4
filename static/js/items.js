@@ -2,7 +2,7 @@
 // Non-block items, recipes, mining rules and original 8x8 pixel icons.
 const STICK=101,COAL_ITEM=102,RAW_COPPER=103,RAW_IRON=104,RAW_GOLD=105,COPPER_INGOT=106,IRON_INGOT=107,GOLD_INGOT=108,
   EMERALD_GEM=109,AMETHYST_GEM=110,REDSTONE_DUST=111,APPLE=112,GOLDEN_APPLE=113,BUCKET=114,WATER_BUCKET=115,RAW_BEEF=160,STEAK=161,RAW_PORK=162,COOKED_PORK=163,RAW_MUTTON=164,COOKED_MUTTON=165,
-  RAW_CHICKEN=166,COOKED_CHICKEN=167,LEATHER=168,FEATHER=169,BONE=170,STRING=171,GUNPOWDER=172,ROTTEN_FLESH=173,ARROW=174,BOW=175;
+  RAW_CHICKEN=166,COOKED_CHICKEN=167,LEATHER=168,FEATHER=169,BONE=170,STRING=171,GUNPOWDER=172,ROTTEN_FLESH=173,ARROW=174,BOW=175,SEEDS=200,WHEAT=201,BREAD=202,CARROT=203,POTATO=204,BAKED_POTATO=205;
 const SHAPES={
   stick:["......##",".....##.","....##..","...##...","..##....",".##.....","##......","#......."],
   lump:["........","..###...",".#####..",".######.","########",".######.","..####..","........"],
@@ -24,6 +24,11 @@ const SHAPES={
   chestplate:[".##..##.","###..###","########",".######.",".######.",".######.",".######.","........"],
   leggings:[".######.",".######.",".##..##.",".##..##.",".##..##.",".##..##.",".##..##.","........"],
   boots:["........","........",".##..##.",".##..##.",".##..##.","###..###","###..###","........"],
+  hoe:[".#####..",".....##.",".....s#.","....s...","...s....","..s.....",".s......","s......."],
+  seeds:["........",".##.....",".##..##.",".....##.","..##....","..##.##.",".....##.","........"],
+  wheat:["..#...#.",".###.###","..###.#.","...###..","...s#...","..s.s...",".s...s..","s.....s."],
+  bread:["........","....###.","..######",".######.","######..","#####...",".##.....","........"],
+  carrot:[".....ss.","....sss.","...##s..","..####..",".####...",".###....","###.....","#......."],
   heart:[".##.##..","#######.","#######.","#######.",".#####..","..###...","...#....","........"],
   meat:["....###.","...#####","..######","..#####.","...###..","..s.....","ss......",".s......"]
 };
@@ -87,6 +92,10 @@ recipe(BED,1,["WWW","PPP"],{W:WOOL,P:PLANKS});
   .forEach(([shape,word,rows],slot)=>{const id=180+m*4+slot;item(id,label+" "+word,shape,color,{armorSlot:slot,points:points[slot],dur});recipe(id,1,rows,{M:mat});});
 });
 recipe(BUCKET,1,["I I"," I "],{I:IRON_INGOT});
+item(SEEDS,"Wheat Seeds","seeds","#6ab04a");item(WHEAT,"Wheat","wheat","#e4bc46");item(BREAD,"Bread","bread","#c88a34",{food:6});
+item(CARROT,"Carrot","carrot","#f08420",{food:3});item(POTATO,"Potato","lump","#cba45c",{food:1});item(BAKED_POTATO,"Baked Potato","lump","#e8a838",{food:6});
+recipe(BREAD,1,["WWW"],{W:WHEAT});
+MATERIALS.forEach(([label,mat,tier,speed,dur,color],m)=>{item(190+m,label+" Hoe","hoe",color,{kind:"hoe",tier,speed,dur});recipe(190+m,1,["MM"," S"," S"],{M:mat,S:STICK});});
 LOGS.forEach((log,k)=>recipe(PLANK_TYPES[k],4,["L"],{L:log}));
 recipe(STICK,4,["P","P"],{P:PLANKS});
 recipe(TABLE,1,["PP","PP"],{P:PLANKS});
@@ -108,13 +117,13 @@ function findRecipe(ids,size){
   return RECIPES.find(r=>r.w===w&&r.h===h&&[false,true].some(flip=>
     r.cells.every((c,i)=>ids[(y0+(i/w|0))*size+x0+(flip?w-1-i%w:i%w)]===c)))||null;
 }
-const SMELT={[RAW_COPPER]:COPPER_INGOT,[RAW_IRON]:IRON_INGOT,[RAW_GOLD]:GOLD_INGOT,[COBBLE]:STONE,[SAND]:GLASS,[RAW_BEEF]:STEAK,[RAW_PORK]:COOKED_PORK,[RAW_MUTTON]:COOKED_MUTTON,[RAW_CHICKEN]:COOKED_CHICKEN};
+const SMELT={[RAW_COPPER]:COPPER_INGOT,[RAW_IRON]:IRON_INGOT,[RAW_GOLD]:GOLD_INGOT,[COBBLE]:STONE,[SAND]:GLASS,[RAW_BEEF]:STEAK,[RAW_PORK]:COOKED_PORK,[RAW_MUTTON]:COOKED_MUTTON,[RAW_CHICKEN]:COOKED_CHICKEN,[POTATO]:BAKED_POTATO};
 const FUEL={[COAL_ITEM]:8,[STICK]:.5,...Object.fromEntries([...LOGS,...PLANK_TYPES].map(id=>[id,1.5]))}; // items smelted per fuel
 const SMELT_TIME=6;
 const DROPS={[COAL]:COAL_ITEM,[COPPER]:RAW_COPPER,[IRON]:RAW_IRON,[GOLD]:RAW_GOLD,[EMERALD]:EMERALD_GEM,[AMETHYST]:AMETHYST_GEM,[REDSTONE]:REDSTONE_DUST};
 // minimum pickaxe tier needed to get a drop
 const NEEDS={[STONE]:1,[COBBLE]:1,[COAL]:1,[FURNACE]:1,[COPPER]:2,[IRON]:2,[GOLD]:3,[EMERALD]:3,[AMETHYST]:3,[REDSTONE]:3};
-const TOOL_FOR={pickaxe:[STONE,COBBLE,COAL,COPPER,IRON,GOLD,EMERALD,AMETHYST,REDSTONE,FURNACE],axe:[...LOGS,...PLANK_TYPES,TABLE],shovel:[GRASS,DIRT,SAND,SNOW]};
+const TOOL_FOR={pickaxe:[STONE,COBBLE,COAL,COPPER,IRON,GOLD,EMERALD,AMETHYST,REDSTONE,FURNACE],axe:[...LOGS,...PLANK_TYPES,TABLE],shovel:[GRASS,DIRT,SAND,SNOW,FARMLAND]};
 function breakTime(block,held){
   const t=ITEMS[held],base=BLOCKS[block].time;
   if(t?.kind&&TOOL_FOR[t.kind]?.includes(block))return base/t.speed;

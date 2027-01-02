@@ -1,6 +1,7 @@
 "use strict";
 // Animals, monsters, arrows and combat. Models are built from coloured boxes.
 const MOB_TYPES={
+  villager:{name:"Villager",hp:20,speed:1.2,hw:.3,h:1.9,drops:[]},
   cow:{name:"Cow",hp:10,speed:1.3,hw:.42,h:1.35,drops:[[RAW_BEEF,1,3],[LEATHER,0,2]]},
   pig:{name:"Pig",hp:10,speed:1.4,hw:.4,h:.95,drops:[[RAW_PORK,1,3]]},
   sheep:{name:"Sheep",hp:8,speed:1.3,hw:.42,h:1.25,drops:[[RAW_MUTTON,1,2],[WOOL,1,2]]},
@@ -20,7 +21,7 @@ function boxHits(x,y,z,hw,h){
 function makeMob(type,x,y,z){return{type,x,y,z,vx:0,vy:0,vz:0,yaw:Math.random()*6.3,hp:MOB_TYPES[type].hp,walk:0,move:0,think:0,flee:0,hurt:0,cool:1,fuse:0,burn:0,angry:false};}
 function trySpawn(){
   const hostile=isNight()&&difficulty>0&&Math.random()<.75;
-  const same=mobs.filter(m=>!!MOB_TYPES[m.type].hostile===hostile).length;
+  const same=mobs.filter(m=>m.type!=="villager"&&!m.keep&&!!MOB_TYPES[m.type].hostile===hostile).length;
   if(same>=(hostile?4+difficulty*2:10))return;
   const a=Math.random()*6.3,d=18+Math.random()*24,x=Math.floor(player.x+Math.cos(a)*d),z=Math.floor(player.z+Math.sin(a)*d);
   if(!world.chunks.has(Math.floor(x/CS)+","+Math.floor(z/CS)))return;
@@ -38,9 +39,9 @@ function hurtMob(m,amount,fromX,fromZ){
   if(m.hp<=0)killMob(m,true);
 }
 function killMob(m,loot){
-  const i=mobs.indexOf(m);if(i<0)return;mobs.splice(i,1);
+  const i=mobs.indexOf(m);if(i<0)return;mobs.splice(i,1);if(m.vid)deadVillagers.push(m.vid);
   burst([Math.floor(m.x),Math.floor(m.y),Math.floor(m.z)],WOOL,14);
-  if(loot)for(const[id,lo,hi]of MOB_TYPES[m.type].drops){const n=lo+(Math.random()*(hi-lo+1)|0);if(n)give(id,n);}
+  if(loot&&!m.baby)for(const[id,lo,hi]of MOB_TYPES[m.type].drops){const n=lo+(Math.random()*(hi-lo+1)|0);if(n)give(id,n);}
 }
 function explode(m){
   killMob(m,false);
@@ -58,7 +59,7 @@ function updateMobs(dt){
   const day=!isNight()&&Math.sin(clock/600*Math.PI*2+.55)>.15;
   for(const m of[...mobs]){
     const T=MOB_TYPES[m.type],dx=player.x-m.x,dz=player.z-m.z,dist=Math.hypot(dx,dz),dyp=player.y-m.y;
-    if(dist>70||m.y<-10||(T.hostile&&difficulty===0)){mobs.splice(mobs.indexOf(m),1);continue;}
+    if((dist>70&&!m.keep)||m.y<-10||(T.hostile&&difficulty===0)){mobs.splice(mobs.indexOf(m),1);continue;}
     if(!world.chunks.has(Math.floor(m.x/CS)+","+Math.floor(m.z/CS)))continue;
     m.hurt-=dt;m.cool-=dt;let speed=0;
     const hunting=T.hostile&&dist<20&&player.hp>0&&(m.type!=="spider"||!day||m.angry);
@@ -75,6 +76,8 @@ function updateMobs(dt){
       if(m.flee>0){m.flee-=dt;speed=T.speed*2.4;}
       else{if((m.think-=dt)<=0){m.think=2+Math.random()*4;m.move=Math.random()<.4?1:0;if(m.move)m.yaw=Math.random()*6.3;}speed=m.move*T.speed*.6;}
     }
+    if(m.home&&!m.flee&&Math.hypot(m.x-m.home[0],m.z-m.home[2])>9){m.yaw=Math.atan2(-(m.home[0]-m.x),-(m.home[2]-m.z));speed=T.speed*.6;}
+    if(trading===m){speed=0;m.yaw=Math.atan2(-dx,-dz);}
     let vx=-Math.sin(m.yaw)*speed+m.vx,vz=-Math.cos(m.yaw)*speed+m.vz;m.vx*=Math.exp(-dt*7);m.vz*=Math.exp(-dt*7);
     const ground=boxHits(m.x,m.y-.05,m.z,T.hw,T.h),wet=isWater(world.get(Math.floor(m.x),Math.floor(m.y+.3),Math.floor(m.z)));
     // calm animals do not walk off cliffs
@@ -129,6 +132,9 @@ function mobModel(m){
   const eyes=(y,z,gap,c=[.08,.08,.1],size=.07)=>{B(-gap-size,y,z,size,size,.02,c);B(gap,y,z,size,size,.02,c);};
   const legs=(dx,dz,h,w,c)=>[[-1,-1],[1,-1],[-1,1],[1,1]].forEach(([a,b])=>B(a*dx-w/2,0,b*dz-w/2,w,h,w,c,h,a*b*s));
   switch(m.type){
+    case"villager":{const J=JOBS[m.job],sk=[.86,.65,.5],d=J.color.map(v=>v*.7);B(-.2,0,-.1,.17,.5,.2,d,.5,s);B(.03,0,-.1,.17,.5,.2,d,.5,-s);
+      B(-.27,.45,-.17,.54,.95,.34,J.color);B(-.36,.86,-.24,.72,.22,.18,d);B(-.12,.86,-.27,.24,.18,.05,sk);
+      B(-.24,1.4,-.24,.48,.52,.48,sk);B(-.07,1.42,-.34,.14,.26,.12,[.76,.53,.4]);eyes(1.67,-.25,.07,[.1,.35,.15]);B(-.16,1.76,-.25,.32,.05,.02,[.3,.2,.1]);B(-.27,1.86,-.27,.54,.12,.54,J.hat);break;}
     case"cow":{const c=[.4,.27,.18],w=[.93,.92,.88];legs(.26,.42,.55,.22,c);B(-.4,.55,-.6,.8,.62,1.2,c);B(-.41,.75,-.2,.83,.3,.45,w);
       B(-.26,.95,-.98,.52,.46,.4,c);B(-.2,.95,-1.02,.4,.2,.05,[.85,.66,.62]);eyes(1.24,-.99,.08);B(-.34,1.36,-.82,.09,.16,.09,w);B(.25,1.36,-.82,.09,.16,.09,w);break;}
     case"pig":{const c=[.96,.62,.64];legs(.22,.32,.3,.2,c);B(-.34,.3,-.48,.68,.52,.96,c);B(-.27,.45,-.86,.54,.48,.4,c);B(-.14,.52,-.92,.28,.18,.07,[.86,.45,.5]);eyes(.76,-.87,.1);break;}
@@ -153,11 +159,12 @@ function drawMobs(){
   const out=[],tile=T("snow");
   for(const m of mobs){
     const sin=Math.sin(m.yaw),cos=Math.cos(m.yaw),sky=m.y+1>world.top(Math.floor(m.x),Math.floor(m.z))?1:.55;
+    const k=m.baby>0?.55:1;
     for(const q of mobModel(m)){const c=m.hurt>0?[q.c[0]*1.3+.2,q.c[1]*.45,q.c[2]*.45]:q.c;
       for(const f of FACES){const v=[];pushFace(v,f,tile,q.x,q.y,q.z,q.w,q.h,q.d,c);
         for(let i=0;i<v.length;i+=STRIDE){let lx=v[i],ly=v[i+1],lz=v[i+2];
           if(q.ang){const ry=ly-q.pivot,a=Math.cos(q.ang),b=Math.sin(q.ang);ly=q.pivot+ry*a-lz*b;lz=ry*b+lz*a;}
-          v[i]=m.x+lx*cos+lz*sin;v[i+1]=m.y+ly;v[i+2]=m.z-lx*sin+lz*cos;v[i+8]=sky;}
+          v[i]=m.x+(lx*cos+lz*sin)*k;v[i+1]=m.y+ly*k;v[i+2]=m.z+(-lx*sin+lz*cos)*k;v[i+8]=sky;}
         out.push(...v);}}
   }
   const wood=T("planks");

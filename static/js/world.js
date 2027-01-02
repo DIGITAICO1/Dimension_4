@@ -1,7 +1,7 @@
 "use strict";
 const CS=16,CH=80,SEA=30;
 class World{
-  constructor(seed,changes={}){this.seed=seed>>>0;this.changes=changes;this.chunks=new Map();this.tops=new Map();this.flow=new Set();}
+  constructor(seed,changes={}){this.seed=seed>>>0;this.changes=changes;this.chunks=new Map();this.tops=new Map();this.flow=new Set();this.crops=new Set();}
   hash(x,y,z){let h=this.seed^Math.imul(x|0,374761393)^Math.imul(y|0,1103515245)^Math.imul(z|0,668265263);
     h=Math.imul(h^(h>>>13),1274126177);return((h^(h>>>16))>>>0)/4294967296;}
   noise(x,z,s,salt){x/=s;z/=s;const xi=Math.floor(x),zi=Math.floor(z),f=t=>t*t*(3-2*t),u=f(x-xi),v=f(z-zi),
@@ -45,7 +45,9 @@ class World{
       if(r>=(b==="Forest"?.028:b==="Snowy Peaks"?.01:.0045))continue;
       this.tree(x,h,z,b,set);
     }
+    placeVillages(this,cx,cz,set);
     for(const k in (this.changes[cx+","+cz]||{}))d[k]=this.changes[cx+","+cz][k];
+    for(let i=0;i<d.length;i++)if(d[i]>=53&&d[i]<=64)this.crops.add((x0+i%CS)+","+(i/(CS*CS)|0)+","+(z0+(i/CS|0)%CS));
     return d;
   }
   // trees come in several sizes: bushes, normal and big ones with branches
@@ -76,7 +78,7 @@ class World{
   get(x,y,z){if(y<0)return BEDROCK;if(y>=CH)return AIR;const cx=Math.floor(x/CS),cz=Math.floor(z/CS);
     return this.chunk(cx,cz).data[(y*CS+(z-cz*CS))*CS+(x-cx*CS)];}
   set(x,y,z,id){if(y<0||y>=CH)return;const cx=Math.floor(x/CS),cz=Math.floor(z/CS),lx=x-cx*CS,lz=z-cz*CS,i=(y*CS+lz)*CS+lx,k=cx+","+cz;
-    this.chunk(cx,cz).data[i]=id;(this.changes[k]||(this.changes[k]={}))[i]=id;this.tops.delete(x+","+z);
+    this.chunk(cx,cz).data[i]=id;(this.changes[k]||(this.changes[k]={}))[i]=id;this.tops.delete(x+","+z);if(id>=53&&id<=64)this.crops.add(x+","+y+","+z);
     if(!solid(id)&&isPlant(this.get(x,y+1,z)))this.set(x,y+1,z,AIR); // plants need ground
     // neighbours too, because shading reaches across chunk borders
     for(const dx of[0,lx===0?-1:lx===CS-1?1:0])for(const dz of[0,lz===0?-1:lz===CS-1?1:0])this.chunk(cx+dx,cz+dz).dirty=true;

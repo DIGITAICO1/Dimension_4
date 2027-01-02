@@ -15,7 +15,6 @@
   <div id="info"></div>
   <div id="itemname"></div>
   <div id="armorbar"></div>
-  <div id="message"></div>
   <div id="stats"><div id="health"></div><div id="food"></div></div>
   <div id="air"></div>
   <div id="hotbar"></div>
@@ -29,7 +28,7 @@
   <label>Difficulty <select id="difficulty"><option value="0">Peaceful</option><option value="1">Easy</option><option value="2" selected>Normal</option><option value="3">Hard</option></select></label>
   <button id="new">New World</button>
   <button class="opensettings">Settings</button>
-  <p>Stage 3 &middot; Creatures</p>
+  <p>Stage 3 &middot; Villages and farms</p>
 </div>
 
 <div id="pause" class="screen" hidden>
@@ -65,12 +64,16 @@
     <p>Left click: move stack &middot; Right click: split / place one &middot; E: close</p>
   </div>
 </div>
+<div id="trade" class="screen" hidden>
+  <div class="panel"><h3 id="tradetitle">Villager</h3><div id="offers"></div><p id="emeralds"></p><button id="tradeclose" class="small">Done</button></div>
+</div>
 <div id="dead" class="screen" hidden>
   <h2 id="deadtitle">You Died!</h2>
   <p id="deadtext"></p>
   <button id="respawn">Respawn</button>
   <button id="deadquit">Main Menu</button>
 </div>
+<div id="message"></div>
 <div id="cursor" class="slot" hidden></div>
 
 <script src="/static/js/blocks.js"></script>
@@ -79,6 +82,7 @@
 <script src="/static/js/render.js"></script>
 <script src="/static/js/anim.js"></script>
 <script src="/static/js/mobs.js"></script>
+<script src="/static/js/village.js"></script>
 <script src="/static/js/game.js"></script>
 </body>
 </html>

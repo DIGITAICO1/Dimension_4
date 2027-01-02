@@ -29,20 +29,22 @@ function startWorld(data){
     player={x:x+.5,y:y+1.01,z:z+.5,vy:0,yaw:0,pitch:-.2};}
   player.hp??=20;player.food??=20;player.spawn??=[player.x,player.y,player.z];
   mode=data.mode||"survival";difficulty=data.difficulty??2;furnaces=data.furnaces||{};clock=data.clock||0;
-  grid=Array(9).fill(null);armor=data.armor||Array(4).fill(null);mobs=[];arrows=[];air=10;fallTop=null;breaking=null;
+  grid=Array(9).fill(null);armor=data.armor||Array(4).fill(null);arrows=[];mobs=(data.kept||[]).map(m=>({...m}));deadVillagers=data.deadVillagers||[];trading=null;air=10;fallTop=null;breaking=null;
+  // a brand-new world starts at the edge of the nearest village
+  if(!data.player){const v=world.nearestVillage(player.x,player.z,4);if(v){Object.assign(player,{x:v.x+.5,y:v.y+1.01,z:v.z+18.5,yaw:0,pitch:-.1});player.spawn=[player.x,player.y,player.z];}}
   playing=true;drawSlots();drawStats();
 }
 function save(){if(!playing)return;
   const all=inv.map(s=>s&&{...s});
   for(const s of[held,...grid])if(s){const i=all.findIndex(v=>!v);if(i>=0)all[i]={...s};}
   if(player.hp<=0&&mode==="hardcore")return;
-  store.set(SAVE,{seed:world.seed,changes:world.changes,player,inv:all,selected,mode,difficulty,furnaces,clock,armor});}
+  store.set(SAVE,{seed:world.seed,changes:world.changes,player,inv:all,selected,mode,difficulty,furnaces,clock,armor,deadVillagers,kept:mobs.filter(m=>m.keep)});}
 
 /* ---------- screens ---------- */
 let settingsFrom="menu";
 function show(s){
   state=s;
-  for(const id of["menu","pause","settings","inventory","dead"])$(id).hidden=id!==s;
+  for(const id of["menu","pause","settings","inventory","trade","dead"])$(id).hidden=id!==s;
   $("hud").hidden=!playing||s==="menu"||s==="settings";
   $("cursor").hidden=s!=="inventory"||!held;
   if(s!=="play"){mouse.left=mouse.right=false;for(const k in down)delete down[k];doubleSprint=false;
@@ -160,6 +162,8 @@ function openScreen(kind,key){
   $("armorslots").hidden=kind!=="inventory";$("craftarea").hidden=kind==="furnace";$("furnacearea").hidden=kind!=="furnace";$("book").hidden=true;
   show("inventory");drawSlots();
 }
+function closeTrade(){trading=null;play();}
+$("tradeclose").onclick=closeTrade;
 $("bookbtn").onclick=()=>{$("book").hidden=!$("book").hidden;drawSlots();};
 function closeInventory(){
   emptyGrid();
@@ -241,6 +245,7 @@ addEventListener("keydown",e=>{
   if(rebinding){e.preventDefault();if(e.code!=="Escape")opts.keys[rebinding]=e.code;rebinding=null;drawKeys();return;}
   const K=opts.keys;
   if(state==="inventory"){if(e.code===K.inventory||e.code==="Escape"){e.preventDefault();closeInventory();}return;}
+  if(state==="trade"){if(e.code===K.inventory||e.code==="Escape"){e.preventDefault();closeTrade();}return;}
   if(state!=="play")return;
   e.preventDefault();
   if(e.code==="Escape"){show("pause");save();return;}
@@ -356,6 +361,10 @@ function releaseBow(){
 }
 function use(){ // use the held bucket or open a block the player is looking at
   const hit=raycast();
+  const mob=mobInSight(4);
+  if(mob?.type==="villager"){mouse.right=false;trading=mob;show("trade");drawTrade();return;}
+  if(mob&&feed(mob)){mouse.right=false;swing();return;}
+  if(farmUse(hit)){mouse.right=false;swing();return;}
   if(hit?.id===BED&&!down[opts.keys.sneak]){mouse.right=false;swing();return sleep(hit);}
   if(!(hit&&(hit.id===TABLE||hit.id===FURNACE)&&!down[opts.keys.sneak])){if(useBucket()){swing();mouse.right=false;}return;}
   swing();
@@ -369,7 +378,8 @@ function breakBlock(hit){
   const need=NEEDS[id]||0;
   if(!need||(tool?.kind==="pickaxe"&&tool.tier>=need)){
     if(isLeaves(id)){if(id===LEAVES&&Math.random()<.07)give(APPLE);}
-    else if(id===TALL_GRASS){}
+    else if(id===TALL_GRASS){if(Math.random()<.3)give(SEEDS);}
+    else if(cropBase(id)!==undefined)harvest(id);
     else give(DROPS[id]??BLOCKS[id].drop);
   }
   if(tool?.dur&&BLOCKS[id].time>.3)wear();
@@ -457,14 +467,15 @@ function render(){
   R.blend(true);for(const c of visible)R.draw(c.mesh.water);R.blend(false);
   if(playing&&!view&&player.hp>0)drawHand(eye,yaw,pitch);
   $("water").style.display=isWater(world.get(...eye.map(Math.floor)))?"block":"none";
-  $("info").textContent=`XYZ ${player.x.toFixed(1)} ${player.y.toFixed(1)} ${player.z.toFixed(1)}\n${world.biome(Math.floor(player.x),Math.floor(player.z))}`;
+  $("info").textContent=`XYZ ${player.x.toFixed(1)} ${player.y.toFixed(1)} ${player.z.toFixed(1)}\n${world.biome(Math.floor(player.x),Math.floor(player.z))}${villageHint()}`;
 }
+function villageHint(){const v=playing&&world.nearestVillage(player.x,player.z);return v?`\nVillage: X ${v.x} Z ${v.z} (${Math.round(Math.hypot(v.x-player.x,v.z-player.z))} m)`:"";}
 let last=performance.now();
 function loop(now){
   const dt=Math.min(.05,(now-last)/1000);last=now;
   if(playing){
-    if(state==="play"||state==="inventory"){clock+=dt;anim.mining=anim.eating=false;if(state!=="play")anim.crack=null;
-      update(dt);updateMobs(dt);animate(dt);tickFurnaces(dt);if((waterTimer+=dt)>.25){waterTimer=0;world.flowStep();}if((saveTimer+=dt)>5){saveTimer=0;save();}}
+    if(state==="play"||state==="inventory"||state==="trade"){clock+=dt;anim.mining=anim.eating=false;if(state!=="play")anim.crack=null;
+      update(dt);updateMobs(dt);updateVillage(dt);breed(dt);growCrops(dt);animate(dt);tickFurnaces(dt);if((waterTimer+=dt)>.25){waterTimer=0;world.flowStep();}if((saveTimer+=dt)>5){saveTimer=0;save();}}
     render();
   }
   requestAnimationFrame(loop);

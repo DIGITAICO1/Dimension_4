@@ -45,3 +45,8 @@ button.small{width:auto;font-size:13px;padding:6px}
 #armorslots{display:flex;justify-content:center;gap:2px}#armorslots .slot:empty::after{content:attr(data-hint);position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:9px;color:#444}
 #armorbar{position:fixed;bottom:90px;left:50%;transform:translateX(-50%);width:468px;max-width:96vw;font-size:13px;text-shadow:1px 1px 0 #000}
 #message{position:fixed;top:30%;width:100%;text-align:center;text-shadow:1px 1px 0 #000}
+#offers{display:flex;flex-direction:column;gap:6px}
+button.offer{width:420px;max-width:85vw;display:flex;align-items:center;gap:8px;font-size:13px;padding:5px}
+button.offer img{width:28px;height:28px;image-rendering:pixelated}button.offer.no{opacity:.55}
+#trade #message{color:#fff}
+#message{z-index:8;pointer-events:none}
