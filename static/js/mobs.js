@@ -1,12 +1,12 @@
 "use strict";
 // Animals, monsters, arrows and combat. Models are built from coloured boxes.
 const MOB_TYPES={
-  ironhorn:{name:"Ironhorn",hp:190,speed:2.5,hw:.75,h:2.7,boss:true,drops:[]},
-  abysswarden:{name:"Abyss Warden",hp:200,speed:2,hw:.7,h:2.8,boss:true,drops:[]},
-  stormhorn:{name:"Stormhorn",hp:150,speed:2.4,hw:.8,h:2.4,boss:true,drops:[]},
-  grumrock:{name:"Grumrock",hp:220,speed:1.7,hw:1,h:3.4,boss:true,drops:[]},
-  tidemaw:{name:"Tidemaw",hp:180,speed:2.2,hw:.9,h:1.8,boss:true,drops:[]},
-  thornmother:{name:"Thornmother",hp:170,speed:1.8,hw:.75,h:2.9,boss:true,drops:[]},
+  ironhorn:{name:"Ironhorn",hp:320,speed:2.9,hw:1.9,h:6.8,boss:true,drops:[]},
+  abysswarden:{name:"Abyss Warden",hp:340,speed:2.3,hw:1.8,h:7.4,boss:true,drops:[]},
+  stormhorn:{name:"Stormhorn",hp:260,speed:2.6,hw:1.9,h:5.6,boss:true,drops:[]},
+  grumrock:{name:"Grumrock",hp:380,speed:2,hw:2.5,h:7.4,boss:true,drops:[]},
+  tidemaw:{name:"Tidemaw",hp:300,speed:2.5,hw:3,h:6.4,boss:true,drops:[]},
+  thornmother:{name:"Thornmother",hp:290,speed:2,hw:1.9,h:7.6,boss:true,drops:[]},
   villager:{name:"Villager",hp:20,speed:1.2,hw:.3,h:1.9,drops:[]},
   cow:{name:"Cow",hp:10,speed:1.3,hw:.42,h:1.35,drops:[[RAW_BEEF,1,3],[LEATHER,0,2]]},
   pig:{name:"Pig",hp:10,speed:1.4,hw:.4,h:.95,drops:[[RAW_PORK,1,3]]},
@@ -146,20 +146,6 @@ function mobModel(m){
   const legs=(dx,dz,h,w,c)=>[[-1,-1],[1,-1],[-1,1],[1,1]].forEach(([a,b])=>B(a*dx-w/2,0,b*dz-w/2,w,h,w,c,h,a*b*s));
   const eyesGlow=[1,.85,.2];
   switch(m.type){
-    case"ironhorn":{const c=[.45,.26,.16],a=[.62,.64,.7],h=[.95,.92,.8];B(-.6,0,-.25,.45,1,.5,c,1,s*.6);B(.15,0,-.25,.45,1,.5,c,1,-s*.6);B(-.75,1,-.4,1.5,1.1,.8,a);B(-.5,2.05,-.45,1,.75,.8,c);B(-.3,2.1,-.65,.6,.35,.22,[.75,.55,.45]);
-      for(const d of[-1,1]){B(d*.62-.11,2.65,-.25,.22,.16,.2,h);B(d*.78-.08,2.75,-.25,.16,.45,.16,h);}B(-1.15,.9,-.22,.4,1.2,.45,c);B(.75,.9,-.22,.4,1.2,.45,c);B(.9,1,-1.8,.1,.1,2.6,[.5,.33,.16]);B(.83,.93,-2.2,.24,.24,.4,h);eyes(2.55,-.46,.14,[1,.2,.1],.14);break;}
-    case"abysswarden":{const c=[.1,.28,.32],l=[.2,.8,.7],d=[.06,.16,.2];B(-.4,0,-.2,.3,1,.4,d,1,s*.4);B(.1,0,-.2,.3,1,.4,d,1,-s*.4);B(-.65,1,-.35,1.3,1.1,.7,c);B(-.2,1.35,-.37,.4,.4,.04,l);
-      B(-.4,2.1,-.4,.8,.7,.75,c);for(const x of[-.35,-.05,.25])B(x,2.8,-.1,.1,.35,.1,l);B(-.95,1,-.18,.3,1.1,.36,d);B(.65,1,-.18,.3,1.1,.36,d);
-      B(.75,.2,-.45,.09,2.4,.09,l);for(const x of[.55,.75,.95])B(x,2.6,-.45,.09,.45,.09,l);B(.55,2.5,-.45,.49,.1,.09,l);eyes(2.45,-.41,.1,[.7,1,.9],.16);break;}
-    case"stormhorn":{const c=[.86,.88,.95],d=[.45,.5,.65],g=[.98,.8,.25];legs(.45,.65,.9,.3,d);B(-.65,.9,-.9,1.3,1,1.8,c);B(-.45,1.5,-1.5,.9,.85,.75,c);B(-.25,1.25,-1.52,.5,.3,.1,d);
-      for(const a of[-1,1]){B(a*.5-.11,2.2,-1.25,.22,.5,.22,g);B(a*.72-.11,2.5,-1.05,.22,.22,.5,g);}B(-.2,.9,-1.6,.4,.35,.15,[.6,.65,.8]);eyes(2,-1.52,.14,eyesGlow,.14);break;}
-    case"grumrock":{const c=[.52,.52,.56],d=[.36,.36,.4],o=[1,.5,.15];B(-.75,0,-.35,.6,1.1,.7,d,1.1,s*.5);B(.15,0,-.35,.6,1.1,.7,d,1.1,-s*.5);B(-1,1.1,-.55,2,1.45,1.1,c);B(-.25,1.6,-.57,.5,.5,.03,o);
-      B(-1.55,.7,-.3,.55,1.75,.6,d,2.3,s*.4);B(1,.7,-.3,.55,1.75,.6,d,2.3,-s*.4);B(-.5,2.55,-.5,1,.85,.95,c);eyes(2.95,-.51,.14,o,.18);B(-.3,2.65,-.52,.6,.1,.03,d);break;}
-    case"tidemaw":{const c=[.12,.42,.55],l=[.35,.8,.82],w=[.96,.97,.9];B(-.9,.2,-.9,1.8,1.4,1.7,c);B(-.75,.25,-1.05,1.5,.35,.2,[.06,.1,.18]);for(let k=0;k<6;k++)B(-.7+k*.25,.5,-1.07,.12,.18,.08,w);
-      B(-.1,1.6,-.4,.2,.6,.9,l);const t=Math.sin(m.walk)*.3;B(-.35+t,.5,.8,.7,.7,.6,c);B(-.08+t*1.8,.2,1.4,.16,1.3,.5,l);B(-1.4,.5,-.2,.5,.12,.6,l);B(.9,.5,-.2,.5,.12,.6,l);eyes(1.15,-.92,.35,eyesGlow,.25);break;}
-    case"thornmother":{const w=[.36,.24,.14],g=[.24,.52,.18],p=[.85,.25,.55];for(let k=0;k<5;k++){const a=k*1.256;B(Math.cos(a)*.6-.12,0,Math.sin(a)*.6-.12,.24,.6+Math.sin(m.walk+k)*.1,.24,w);}
-      B(-.5,.5,-.4,1,1.35,.8,w);B(-.7,.5,-.55,1.4,.35,1.1,g);B(-1.15,1.15,-.14,.65,.22,.28,w);B(.5,1.15,-.14,.65,.22,.28,w);B(-1.35,.8,-.14,.22,.6,.24,g);B(1.13,.8,-.14,.22,.6,.24,g);
-      B(-.4,1.85,-.4,.8,.7,.75,g);eyes(2.15,-.41,.1,[1,.2,.3],.14);for(const[x,z]of[[-.45,-.2],[.15,-.2],[-.15,.2]])B(x,2.55,z,.3,.25,.3,p);break;}
     case"villager":{const J=JOBS[m.job],sk=[.86,.65,.5],d=J.color.map(v=>v*.7);B(-.2,0,-.1,.17,.5,.2,d,.5,s);B(.03,0,-.1,.17,.5,.2,d,.5,-s);
       B(-.27,.45,-.17,.54,.95,.34,J.color);B(-.36,.86,-.24,.72,.22,.18,d);B(-.12,.86,-.27,.24,.18,.05,sk);
       B(-.24,1.4,-.24,.48,.52,.48,sk);B(-.07,1.42,-.34,.14,.26,.12,[.76,.53,.4]);eyes(1.67,-.25,.07,[.1,.35,.15]);B(-.16,1.76,-.25,.32,.05,.02,[.3,.2,.1]);B(-.27,1.86,-.27,.54,.12,.54,J.hat);break;}
@@ -188,7 +174,7 @@ function drawMobs(){
   for(const m of mobs){
     const sin=Math.sin(m.yaw),cos=Math.cos(m.yaw),sky=m.y+1>world.top(Math.floor(m.x),Math.floor(m.z))?1:.55;
     const k=m.baby>0?.55:1;
-    for(const q of mobModel(m)){const c=m.hurt>0?[q.c[0]*1.3+.2,q.c[1]*.45,q.c[2]*.45]:q.c;
+    for(const q of MOB_TYPES[m.type].boss?bossModel(m):mobModel(m)){const c=m.hurt>0?[q.c[0]*1.3+.2,q.c[1]*.45,q.c[2]*.45]:q.c;
       for(const f of FACES){const v=[];pushFace(v,f,tile,q.x,q.y,q.z,q.w,q.h,q.d,c);
         for(let i=0;i<v.length;i+=STRIDE){let lx=v[i],ly=v[i+1],lz=v[i+2];
           if(q.ang){const ry=ly-q.pivot,a=Math.cos(q.ang),b=Math.sin(q.ang);ly=q.pivot+ry*a-lz*b;lz=ry*b+lz*a;}
