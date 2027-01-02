@@ -29,7 +29,7 @@ function startWorld(data){
     player={x:x+.5,y:y+1.01,z:z+.5,vy:0,yaw:0,pitch:-.2};}
   player.hp??=20;player.food??=20;player.spawn??=[player.x,player.y,player.z];
   mode=data.mode||"survival";difficulty=data.difficulty??2;furnaces=data.furnaces||{};clock=data.clock||0;
-  grid=Array(9).fill(null);armor=data.armor||Array(4).fill(null);arrows=[];mobs=(data.kept||[]).map(m=>({...m}));deadVillagers=data.deadVillagers||[];trading=null;air=10;fallTop=null;breaking=null;
+  grid=Array(9).fill(null);armor=data.armor||Array(4).fill(null);arrows=[];mobs=(data.kept||[]).map(m=>({...m}));deadVillagers=data.deadVillagers||[];trading=null;chests=data.chests||{};beaten=data.beaten||[];boss=null;telegraph=null;rooted=0;$("bossbar").hidden=true;air=10;fallTop=null;breaking=null;
   // a brand-new world starts at the edge of the nearest village
   if(!data.player){const v=world.nearestVillage(player.x,player.z,4);if(v){Object.assign(player,{x:v.x+.5,y:v.y+1.01,z:v.z+18.5,yaw:0,pitch:-.1});player.spawn=[player.x,player.y,player.z];}}
   playing=true;drawSlots();drawStats();
@@ -38,7 +38,7 @@ function save(){if(!playing)return;
   const all=inv.map(s=>s&&{...s});
   for(const s of[held,...grid])if(s){const i=all.findIndex(v=>!v);if(i>=0)all[i]={...s};}
   if(player.hp<=0&&mode==="hardcore")return;
-  store.set(SAVE,{seed:world.seed,changes:world.changes,player,inv:all,selected,mode,difficulty,furnaces,clock,armor,deadVillagers,kept:mobs.filter(m=>m.keep)});}
+  store.set(SAVE,{seed:world.seed,changes:world.changes,player,inv:all,selected,mode,difficulty,furnaces,clock,armor,deadVillagers,kept:mobs.filter(m=>m.keep),chests,beaten});}
 
 /* ---------- screens ---------- */
 let settingsFrom="menu";
@@ -102,6 +102,10 @@ const gridIds=()=>gridSize()===3?grid.map(s=>s?s.id:0):[0,1,3,4].map(i=>grid[i]?
 const craftResult=()=>{const r=findRecipe(gridIds(),gridSize());return r&&{id:r.out,n:r.n,...(ITEMS[r.out]?.dur?{d:ITEMS[r.out].dur}:{})};};
 makeSlot($("craftout"),()=>grid.length?craftResult():null,null,"out");
 const F=()=>openFurnace&&furnaces[openFurnace];
+for(let i=0;i<27;i++){ // quest items can never be locked away in a chest
+  const el=makeSlot($("chestarea"),()=>openChest&&chests[openChest]?.[i],v=>{if(openChest)chests[openChest][i]=v;});
+  const click=el.onmousedown;el.onmousedown=e=>{e.preventDefault();if(held&&ITEMS[held.id]?.quest)return message("Quest items cannot be stored.");click(e);};
+}
 ["Head","Body","Legs","Feet"].forEach((hint,i)=>{
   const el=makeSlot($("armorslots"),()=>armor[i],v=>{armor[i]=v;drawStats();});el.dataset.hint=hint;
   const click=el.onmousedown;el.onmousedown=e=>{e.preventDefault();if(held&&ITEMS[held.id]?.armorSlot!==i)return;click(e);};
@@ -109,6 +113,7 @@ const F=()=>openFurnace&&furnaces[openFurnace];
 for(const[id,key,kind]of[["fin","in"],["ffuel","fuel"],["fout","out","take"]])
   makeSlot($(id),()=>F()?.[key],v=>{if(F())F()[key]=v;},kind);
 function drawSlots(){
+  if(!openChest)$("chestarea").hidden=true;
   if(!inv)return;
   for(const{el,get}of slotEls)fill(el,get());
   hotEls.forEach((el,i)=>el.classList.toggle("sel",i===selected));
@@ -154,12 +159,12 @@ function autoFill(r){
   drawSlots();
 }
 function openScreen(kind,key){
-  openFurnace=kind==="furnace"?key:null;
+  openFurnace=kind==="furnace"?key:null;openChest=kind==="chest"?key:null;
   if(openFurnace)furnaces[key]??={in:null,fuel:null,out:null,burn:0,cook:0};
-  $("invtitle").textContent=kind==="table"?"Crafting Table":kind==="furnace"?"Furnace":"Inventory";
+  $("invtitle").textContent=kind==="chest"?"Chest":kind==="table"?"Crafting Table":kind==="furnace"?"Furnace":"Inventory";
   $("craftgrid").className="grid "+(kind==="table"?"three":"two");
   gridEls.forEach((el,i)=>el.hidden=kind!=="table"&&![0,1,3,4].includes(i));
-  $("armorslots").hidden=kind!=="inventory";$("craftarea").hidden=kind==="furnace";$("furnacearea").hidden=kind!=="furnace";$("book").hidden=true;
+  $("armorslots").hidden=kind!=="inventory";$("craftarea").hidden=kind==="furnace"||kind==="chest";$("chestarea").hidden=kind!=="chest";$("furnacearea").hidden=kind!=="furnace";$("book").hidden=true;
   show("inventory");drawSlots();
 }
 function closeTrade(){trading=null;play();}
@@ -168,7 +173,7 @@ $("bookbtn").onclick=()=>{$("book").hidden=!$("book").hidden;drawSlots();};
 function closeInventory(){
   emptyGrid();
   if(held&&give(held.id,held.n,held.d))held=null;
-  openFurnace=null;drawSlots();play();
+  openFurnace=openChest=null;drawSlots();play();
 }
 function drawFurnace(){
   const f=F();if(!f)return;
@@ -205,12 +210,13 @@ function attacked(n){
   if(player.hp<=0||n<=0||player.invuln>0)return;
   const pts=armor.reduce((a,s)=>a+(s?ITEMS[s.id].points:0),0);
   armor.forEach((s,i)=>{if(s&&--s.d<=0)armor[i]=null;});
-  player.invuln=.5;damage(n*(1-pts*.04));
+  player.invuln=.5;damage(n*(1-Math.min(.8,pts*.04)));
 }
 function message(text){$("message").textContent=text;messageTime=3;}
 function die(){
-  if(state==="inventory"){held=null;openFurnace=null;}
-  inv.fill(null);grid.fill(null);armor.fill(null);held=null;drawSlots();
+  held=null;openFurnace=openChest=null;endFight();
+  const quest=inv.concat(grid,held?[held]:[]).filter(s=>s&&ITEMS[s.id]?.quest);
+  inv.fill(null);grid.fill(null);armor.fill(null);held=null;if(mode!=="hardcore")quest.forEach((s,i)=>inv[i]=s);drawSlots();
   const hard=mode==="hardcore";
   $("deadtitle").textContent=hard?"Game Over":"You Died!";
   $("deadtext").textContent=hard?"Hardcore: this world is gone.":"Your items were lost.";
@@ -298,7 +304,7 @@ function update(dt){
   const f=(down[K.forward]?1:0)-(down[K.back]?1:0),s=(down[K.right]?1:0)-(down[K.left]?1:0);
   const sprint=!sneak&&f>0&&(down[K.sprint]||doubleSprint)&&(p.food>6||difficulty===0);
   const inWater=isWater(world.get(Math.floor(p.x),Math.floor(p.y+.4),Math.floor(p.z)));
-  let speed=sneak?1.4:sprint?5.8:4.3;if(inWater)speed*=.6;
+  let speed=sneak?1.4:sprint?5.8:4.3;if(rooted>0)speed*=.15;if(inWater)speed*=.6;
   const len=Math.hypot(f,s)||1,sin=Math.sin(p.yaw),cos=Math.cos(p.yaw);
   const dx=(-sin*f+cos*s)/len*speed*dt,dz=(-cos*f-sin*s)/len*speed*dt;
   const grounded=onGround();
@@ -366,15 +372,17 @@ function use(){ // use the held bucket or open a block the player is looking at
   if(mob&&feed(mob)){mouse.right=false;swing();return;}
   if(farmUse(hit)){mouse.right=false;swing();return;}
   if(hit?.id===BED&&!down[opts.keys.sneak]){mouse.right=false;swing();return sleep(hit);}
-  if(!(hit&&(hit.id===TABLE||hit.id===FURNACE)&&!down[opts.keys.sneak])){if(useBucket()){swing();mouse.right=false;}return;}
+  if(!(hit&&(hit.id===TABLE||hit.id===FURNACE||hit.id===CHEST)&&!down[opts.keys.sneak])){if(useBucket()){swing();mouse.right=false;}return;}
   swing();
   if(hit.id===TABLE){mouse.right=false;openScreen("table");}
+  else if(hit.id===CHEST){mouse.right=false;chestAt(hit.pos);openScreen("chest",hit.pos.join());}
   else if(hit.id===FURNACE){mouse.right=false;openScreen("furnace",hit.pos.join());}
 }
 function breakBlock(hit){
   const tool=ITEMS[inv[selected]?.id],id=hit.id;
   world.set(...hit.pos,AIR);exhaustion+=.025;burst(hit.pos,id,18);
   if(id===FURNACE){const k=hit.pos.join(),f=furnaces[k];if(f){for(const s of[f.in,f.fuel,f.out])if(s)give(s.id,s.n,s.d);delete furnaces[k];}}
+  if(id===CHEST){for(const s of chestAt(hit.pos))if(s)give(s.id,s.n,s.d);delete chests[hit.pos.join()];}
   const need=NEEDS[id]||0;
   if(!need||(tool?.kind==="pickaxe"&&tool.tier>=need)){
     if(isLeaves(id)){if(id===LEAVES&&Math.random()<.07)give(APPLE);}
@@ -467,7 +475,7 @@ function render(){
   R.blend(true);for(const c of visible)R.draw(c.mesh.water);R.blend(false);
   if(playing&&!view&&player.hp>0)drawHand(eye,yaw,pitch);
   $("water").style.display=isWater(world.get(...eye.map(Math.floor)))?"block":"none";
-  $("info").textContent=`XYZ ${player.x.toFixed(1)} ${player.y.toFixed(1)} ${player.z.toFixed(1)}\n${world.biome(Math.floor(player.x),Math.floor(player.z))}${villageHint()}`;
+  $("info").textContent=`XYZ ${player.x.toFixed(1)} ${player.y.toFixed(1)} ${player.z.toFixed(1)}\n${world.biome(Math.floor(player.x),Math.floor(player.z))}${villageHint()}${palaceHint()}`;
 }
 function villageHint(){const v=playing&&world.nearestVillage(player.x,player.z);return v?`\nVillage: X ${v.x} Z ${v.z} (${Math.round(Math.hypot(v.x-player.x,v.z-player.z))} m)`:"";}
 let last=performance.now();
@@ -475,7 +483,7 @@ function loop(now){
   const dt=Math.min(.05,(now-last)/1000);last=now;
   if(playing){
     if(state==="play"||state==="inventory"||state==="trade"){clock+=dt;anim.mining=anim.eating=false;if(state!=="play")anim.crack=null;
-      update(dt);updateMobs(dt);updateVillage(dt);breed(dt);growCrops(dt);animate(dt);tickFurnaces(dt);if((waterTimer+=dt)>.25){waterTimer=0;world.flowStep();}if((saveTimer+=dt)>5){saveTimer=0;save();}}
+      update(dt);updateMobs(dt);updateVillage(dt);updateBoss(dt);breed(dt);growCrops(dt);animate(dt);tickFurnaces(dt);if((waterTimer+=dt)>.25){waterTimer=0;world.flowStep();}if((saveTimer+=dt)>5){saveTimer=0;save();}}
     render();
   }
   requestAnimationFrame(loop);

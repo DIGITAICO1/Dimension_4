@@ -1,6 +1,10 @@
 "use strict";
 // Animals, monsters, arrows and combat. Models are built from coloured boxes.
 const MOB_TYPES={
+  stormhorn:{name:"Stormhorn",hp:150,speed:2.4,hw:.8,h:2.4,boss:true,drops:[]},
+  grumrock:{name:"Grumrock",hp:220,speed:1.7,hw:1,h:3.4,boss:true,drops:[]},
+  tidemaw:{name:"Tidemaw",hp:180,speed:2.2,hw:.9,h:1.8,boss:true,drops:[]},
+  thornmother:{name:"Thornmother",hp:170,speed:1.8,hw:.75,h:2.9,boss:true,drops:[]},
   villager:{name:"Villager",hp:20,speed:1.2,hw:.3,h:1.9,drops:[]},
   cow:{name:"Cow",hp:10,speed:1.3,hw:.42,h:1.35,drops:[[RAW_BEEF,1,3],[LEATHER,0,2]]},
   pig:{name:"Pig",hp:10,speed:1.4,hw:.4,h:.95,drops:[[RAW_PORK,1,3]]},
@@ -21,7 +25,7 @@ function boxHits(x,y,z,hw,h){
 function makeMob(type,x,y,z){return{type,x,y,z,vx:0,vy:0,vz:0,yaw:Math.random()*6.3,hp:MOB_TYPES[type].hp,walk:0,move:0,think:0,flee:0,hurt:0,cool:1,fuse:0,burn:0,angry:false};}
 function trySpawn(){
   const hostile=isNight()&&difficulty>0&&Math.random()<.75;
-  const same=mobs.filter(m=>m.type!=="villager"&&!m.keep&&!!MOB_TYPES[m.type].hostile===hostile).length;
+  const same=mobs.filter(m=>!m.boss&&m.type!=="villager"&&!m.keep&&!!MOB_TYPES[m.type].hostile===hostile).length;
   if(same>=(hostile?4+difficulty*2:10))return;
   const a=Math.random()*6.3,d=18+Math.random()*24,x=Math.floor(player.x+Math.cos(a)*d),z=Math.floor(player.z+Math.sin(a)*d);
   if(!world.chunks.has(Math.floor(x/CS)+","+Math.floor(z/CS)))return;
@@ -34,6 +38,7 @@ function trySpawn(){
 }
 function hurtMob(m,amount,fromX,fromZ){
   m.hp-=amount;m.hurt=.35;m.angry=true;
+  if(m.boss){if(m.hp<=0)onBossDeath();return;}
   const d=Math.hypot(m.x-fromX,m.z-fromZ)||1;m.vx=(m.x-fromX)/d*6;m.vz=(m.z-fromZ)/d*6;m.vy=4.5;
   if(!MOB_TYPES[m.type].hostile){m.flee=4;m.yaw=Math.atan2(-(m.x-fromX),-(m.z-fromZ));}
   if(m.hp<=0)killMob(m,true);
@@ -48,7 +53,7 @@ function explode(m){
   const cx=Math.floor(m.x),cy=Math.floor(m.y+.5),cz=Math.floor(m.z);
   for(let x=-2;x<=2;x++)for(let y=-2;y<=2;y++)for(let z=-2;z<=2;z++){
     const id=world.get(cx+x,cy+y,cz+z);
-    if(x*x+y*y+z*z<=6&&id&&id!==BEDROCK&&!isWater(id)&&id!==FURNACE){if(Math.random()<.25)burst([cx+x,cy+y,cz+z],id,3);world.set(cx+x,cy+y,cz+z,AIR);}
+    if(x*x+y*y+z*z<=6&&id&&id!==BEDROCK&&!isWater(id)&&id!==FURNACE&&id!==CHEST&&(id<66||id>68)){if(Math.random()<.25)burst([cx+x,cy+y,cz+z],id,3);world.set(cx+x,cy+y,cz+z,AIR);}
   }
   const d=Math.hypot(player.x-m.x,player.y-m.y,player.z-m.z);
   if(d<5){attacked((5-d)*4*[0,.5,1,1.5][difficulty]);player.vy=6;}
@@ -58,7 +63,8 @@ function updateMobs(dt){
   attackCooldown-=dt;
   const day=!isNight()&&Math.sin(clock/600*Math.PI*2+.55)>.15;
   for(const m of[...mobs]){
-    const T=MOB_TYPES[m.type],dx=player.x-m.x,dz=player.z-m.z,dist=Math.hypot(dx,dz),dyp=player.y-m.y;
+    const T=MOB_TYPES[m.type];if(T.boss)continue;
+    const dx=player.x-m.x,dz=player.z-m.z,dist=Math.hypot(dx,dz),dyp=player.y-m.y;
     if((dist>70&&!m.keep)||m.y<-10||(T.hostile&&difficulty===0)){mobs.splice(mobs.indexOf(m),1);continue;}
     if(!world.chunks.has(Math.floor(m.x/CS)+","+Math.floor(m.z/CS)))continue;
     m.hurt-=dt;m.cool-=dt;let speed=0;
@@ -131,7 +137,17 @@ function mobModel(m){
   const s=Math.sin(m.walk)*.6,list=[],B=(x,y,z,w,h,d,c,pivot,ang)=>list.push({x,y,z,w,h,d,c,pivot,ang});
   const eyes=(y,z,gap,c=[.08,.08,.1],size=.07)=>{B(-gap-size,y,z,size,size,.02,c);B(gap,y,z,size,size,.02,c);};
   const legs=(dx,dz,h,w,c)=>[[-1,-1],[1,-1],[-1,1],[1,1]].forEach(([a,b])=>B(a*dx-w/2,0,b*dz-w/2,w,h,w,c,h,a*b*s));
+  const eyesGlow=[1,.85,.2];
   switch(m.type){
+    case"stormhorn":{const c=[.86,.88,.95],d=[.45,.5,.65],g=[.98,.8,.25];legs(.45,.65,.9,.3,d);B(-.65,.9,-.9,1.3,1,1.8,c);B(-.45,1.5,-1.5,.9,.85,.75,c);B(-.25,1.25,-1.52,.5,.3,.1,d);
+      for(const a of[-1,1]){B(a*.5-.11,2.2,-1.25,.22,.5,.22,g);B(a*.72-.11,2.5,-1.05,.22,.22,.5,g);}B(-.2,.9,-1.6,.4,.35,.15,[.6,.65,.8]);eyes(2,-1.52,.14,eyesGlow,.14);break;}
+    case"grumrock":{const c=[.52,.52,.56],d=[.36,.36,.4],o=[1,.5,.15];B(-.75,0,-.35,.6,1.1,.7,d,1.1,s*.5);B(.15,0,-.35,.6,1.1,.7,d,1.1,-s*.5);B(-1,1.1,-.55,2,1.45,1.1,c);B(-.25,1.6,-.57,.5,.5,.03,o);
+      B(-1.55,.7,-.3,.55,1.75,.6,d,2.3,s*.4);B(1,.7,-.3,.55,1.75,.6,d,2.3,-s*.4);B(-.5,2.55,-.5,1,.85,.95,c);eyes(2.95,-.51,.14,o,.18);B(-.3,2.65,-.52,.6,.1,.03,d);break;}
+    case"tidemaw":{const c=[.12,.42,.55],l=[.35,.8,.82],w=[.96,.97,.9];B(-.9,.2,-.9,1.8,1.4,1.7,c);B(-.75,.25,-1.05,1.5,.35,.2,[.06,.1,.18]);for(let k=0;k<6;k++)B(-.7+k*.25,.5,-1.07,.12,.18,.08,w);
+      B(-.1,1.6,-.4,.2,.6,.9,l);const t=Math.sin(m.walk)*.3;B(-.35+t,.5,.8,.7,.7,.6,c);B(-.08+t*1.8,.2,1.4,.16,1.3,.5,l);B(-1.4,.5,-.2,.5,.12,.6,l);B(.9,.5,-.2,.5,.12,.6,l);eyes(1.15,-.92,.35,eyesGlow,.25);break;}
+    case"thornmother":{const w=[.36,.24,.14],g=[.24,.52,.18],p=[.85,.25,.55];for(let k=0;k<5;k++){const a=k*1.256;B(Math.cos(a)*.6-.12,0,Math.sin(a)*.6-.12,.24,.6+Math.sin(m.walk+k)*.1,.24,w);}
+      B(-.5,.5,-.4,1,1.35,.8,w);B(-.7,.5,-.55,1.4,.35,1.1,g);B(-1.15,1.15,-.14,.65,.22,.28,w);B(.5,1.15,-.14,.65,.22,.28,w);B(-1.35,.8,-.14,.22,.6,.24,g);B(1.13,.8,-.14,.22,.6,.24,g);
+      B(-.4,1.85,-.4,.8,.7,.75,g);eyes(2.15,-.41,.1,[1,.2,.3],.14);for(const[x,z]of[[-.45,-.2],[.15,-.2],[-.15,.2]])B(x,2.55,z,.3,.25,.3,p);break;}
     case"villager":{const J=JOBS[m.job],sk=[.86,.65,.5],d=J.color.map(v=>v*.7);B(-.2,0,-.1,.17,.5,.2,d,.5,s);B(.03,0,-.1,.17,.5,.2,d,.5,-s);
       B(-.27,.45,-.17,.54,.95,.34,J.color);B(-.36,.86,-.24,.72,.22,.18,d);B(-.12,.86,-.27,.24,.18,.05,sk);
       B(-.24,1.4,-.24,.48,.52,.48,sk);B(-.07,1.42,-.34,.14,.26,.12,[.76,.53,.4]);eyes(1.67,-.25,.07,[.1,.35,.15]);B(-.16,1.76,-.25,.32,.05,.02,[.3,.2,.1]);B(-.27,1.86,-.27,.54,.12,.54,J.hat);break;}
@@ -168,7 +184,7 @@ function drawMobs(){
         out.push(...v);}}
   }
   const wood=T("planks");
-  for(const a of arrows){const v=Math.hypot(a.vx,a.vy,a.vz)||1;
+  for(const a of arrows){if(a.color){for(const f of FACES)pushFace(out,f,T("snow"),a.x-.14,a.y-.14,a.z-.14,.28,.28,.28,a.color);continue;}const v=Math.hypot(a.vx,a.vy,a.vz)||1;
     for(let k=0;k<6;k++){const t=k*.085,s=k===0?.07:.045,col=k===0?[.6,.6,.65]:k===5?[1,1,1]:[1,.8,.55];
       for(const f of FACES)pushFace(out,f,wood,a.x-a.vx/v*t-s/2,a.y-a.vy/v*t-s/2,a.z-a.vz/v*t-s/2,s,s,s,col);}}
   R.gl.disable(R.gl.CULL_FACE);R.drawDynamic(out);R.gl.enable(R.gl.CULL_FACE);

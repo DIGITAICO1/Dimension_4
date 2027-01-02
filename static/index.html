@@ -14,6 +14,7 @@
   <div id="progress"><i></i></div>
   <div id="info"></div>
   <div id="itemname"></div>
+  <div id="bossbar" hidden><div id="bossname"></div><div class="bar"><i id="bossfill"></i></div></div>
   <div id="armorbar"></div>
   <div id="stats"><div id="health"></div><div id="food"></div></div>
   <div id="air"></div>
@@ -28,7 +29,7 @@
   <label>Difficulty <select id="difficulty"><option value="0">Peaceful</option><option value="1">Easy</option><option value="2" selected>Normal</option><option value="3">Hard</option></select></label>
   <button id="new">New World</button>
   <button class="opensettings">Settings</button>
-  <p>Stage 3 &middot; Villages and farms</p>
+  <p>Stage 4 &middot; The four palaces</p>
 </div>
 
 <div id="pause" class="screen" hidden>
@@ -55,6 +56,7 @@
       <div id="craftgrid" class="grid"></div><b>&#10142;</b><div id="craftout"></div>
       <button id="bookbtn" class="small">Recipe Book</button>
     </div>
+    <div id="chestarea" class="grid" hidden></div>
     <div id="furnacearea" hidden>
       <div id="fin"></div><div id="fflame"></div><div id="ffuel"></div><b id="farrow">&#10142;</b><div id="fout"></div>
     </div>
@@ -83,6 +85,7 @@
 <script src="/static/js/anim.js"></script>
 <script src="/static/js/mobs.js"></script>
 <script src="/static/js/village.js"></script>
+<script src="/static/js/palace.js"></script>
 <script src="/static/js/game.js"></script>
 </body>
 </html>

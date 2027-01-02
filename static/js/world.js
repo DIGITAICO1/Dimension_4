@@ -46,6 +46,7 @@ class World{
       this.tree(x,h,z,b,set);
     }
     placeVillages(this,cx,cz,set);
+    placePalaces(this,cx,cz,set);
     for(const k in (this.changes[cx+","+cz]||{}))d[k]=this.changes[cx+","+cz][k];
     for(let i=0;i<d.length;i++)if(d[i]>=53&&d[i]<=64)this.crops.add((x0+i%CS)+","+(i/(CS*CS)|0)+","+(z0+(i/CS|0)%CS));
     return d;

@@ -9,7 +9,8 @@ const TILE_NAMES=["grass_top","grass_side","dirt","stone","sand","log_side","log
 "birch_side","birch_top","birch_leaves","birch_planks","spruce_side","spruce_top","spruce_leaves","spruce_planks",
 "cherry_side","cherry_top","cherry_leaves","cherry_planks",
 "crack0","crack1","crack2","crack3","wool","bed_top","bed_side","farmland",
-"wheat0","wheat1","wheat2","wheat3","carrot0","carrot1","carrot2","carrot3","potato0","potato1","potato2","potato3"];
+"wheat0","wheat1","wheat2","wheat3","carrot0","carrot1","carrot2","carrot3","potato0","potato1","potato2","potato3",
+"chest_top","chest_side","gold_trim","prism","snow_brick"];
 const ATLAS_N=16;
 
 const TILE=32;
@@ -85,6 +86,11 @@ function makeAtlas(){
       case"carrot0":case"carrot1":case"carrot2":case"carrot3":case"potato0":case"potato1":case"potato2":case"potato3":{clear();const s=+name.slice(-1),pot=name[0]==="p";
         for(let k=0;k<4;k++){const x=4+k*8;for(let q=0;q<4+s*4+(r()*3|0);q++){const y=30-q,w=pot?2+(q%3):1+(q%4>1?1:0);for(let i=-w;i<=w;i++)if((i+q)%2===0||i===0)px(x+i,y,pot?[52,128+q*3,44]:[70,156+q*3,52]);}
           if(s===3)for(let j=0;j<3;j++)for(let i=-2+j;i<=2-j;i++)px(x+i,29+j,pot?[200,160,90]:[236,130,30]);}}break;
+      case"chest_top":planks();for(let k=0;k<32;k++)[0,1,30,31].forEach(v=>{px(k,v,[60,40,22]);px(v,k,[60,40,22]);});break;
+      case"chest_side":planks();for(let k=0;k<32;k++){[0,1,11,12,31].forEach(v=>px(k,v,[60,40,22]));px(0,k,[60,40,22]);px(31,k,[60,40,22]);}bevel(13,9,6,9,[226,226,232]);break;
+      case"gold_trim":ramp(["#c89a20","#dcae2c","#eec23c","#fbd654"],.3);bevel(6,6,20,20,[240,196,56]);bevel(12,12,8,8,[120,220,240]);break;
+      case"prism":ramp(["#2c7a74","#358c84","#409e94","#4cb0a4"],.3);for(let y=0;y<32;y++)for(let x=0;x<32;x++)if(x%16===0||y%16===0)px(x,y,[30,80,80]);break;
+      case"snow_brick":ramp(["#d8e2f0","#e4ecf6","#eef4fc"],.3);for(let y=0;y<32;y++)for(let x=0;x<32;x++)if(y%8===7||(x+(y>>3)*8)%16===0)px(x,y,[168,184,208]);break;
       case"tall_grass":clear();for(let k=0;k<17;k++){let x=2+(r()*27|0);const h=10+(r()*18|0),lean=r()<.5?-1:1,c=hex(["#4f9635","#62ab41","#76c24c"][r()*3|0]);
         for(let q=0;q<h;q++){const y=31-q;px(x,y,shade(c,.7+q/h*.5));if(q<h*.6)px(x+1,y,shade(c,.62+q/h*.4));if(q>h*.55&&q%4===0)x+=lean;}}break;
       case"dandelion":flower("#ffd92e","#f5a500","round");break;
@@ -178,6 +184,11 @@ def(BED,"Bed",["bed_top","bed_side","planks"],.4);
 const FARMLAND=52,WHEAT0=53,CARROT0=57,POTATO0=61;
 def(FARMLAND,"Farmland",["farmland","dirt","dirt"],.6,DIRT);
 [["Wheat","wheat",WHEAT0],["Carrots","carrot",CARROT0],["Potatoes","potato",POTATO0]].forEach(([n,t,base])=>{for(let k=0;k<4;k++)def(base+k,n,[t+k],.05);});
+const CHEST=65,GOLD_TRIM=66,PRISM=67,SNOW_BRICK=68;
+def(CHEST,"Chest",["chest_top","chest_side","chest_top"],1.5);
+def(GOLD_TRIM,"Crown Stone",["gold_trim"],4);
+def(PRISM,"Tide Stone",["prism"],3);
+def(SNOW_BRICK,"Sky Brick",["snow_brick"],2.5);
 // 8 is a water source, 30..36 flowing levels 1..7, 37 falling water
 const FALLING=37;
 for(let id=30;id<=FALLING;id++)def(id,"Water",["water"],Infinity);
